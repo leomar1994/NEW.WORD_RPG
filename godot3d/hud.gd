@@ -81,7 +81,9 @@ func _draw() -> void:
 	var linhas: Array = ["%s · %s nv %d · ouro %d" % [P["cls"], "", P["nivel"], P["ouro"]], "CA %d · %s" % [jogo._ca(), rg["nome"] if not rg.is_empty() else "Vale Inicial"]]
 	linhas[0] = "%s nv %d · ouro %d" % [P["cls"], P["nivel"], P["ouro"]]
 	if jogo.seguro():
-		linhas.append("⛺ Local seguro")
+		linhas.append("⛺ Local seguro (pode criar itens)")
+	if jogo.carga() > jogo.capacidade():
+		linhas.append("Sobrecarregado! Abra a bolsa (I)")
 	var y := 20.0
 	for l in linhas:
 		draw_string_outline(f, Vector2(10, y), l, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color.BLACK)
@@ -111,20 +113,52 @@ func _bolsa() -> void:
 	var P: Dictionary = jogo.P
 	var f := ThemeDB.fallback_font
 	var r: Rect2 = jogo.bolsa_rect()
+	var mouse := get_viewport().get_mouse_position()
 	draw_rect(r, Color(0.06, 0.045, 0.03, 0.96))
 	draw_rect(r, Color("#b8923a"), false, 2.5)
-	draw_string(f, Vector2(r.position.x, r.position.y + 28), "🎒 Bolsa", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color("#f1e6c0"))
-	draw_string(f, Vector2(r.position.x, r.position.y + 46), "Ouro: %d" % P["ouro"], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 13, Color("#f1c40f"))
-	var mouse := get_viewport().get_mouse_position()
-	var desc := {"pocao": "Cura 2d4+2 PV", "grande": "Cura 4d4+4 PV", "energia": "Restaura espaços de magia"}
-	for i in jogo.ORDEM_ITENS.size():
-		var chave: String = jogo.ORDEM_ITENS[i]
-		var lr: Rect2 = jogo.bolsa_linha(i)
-		var q: int = int(P["inv"][chave])
-		var hover := lr.has_point(mouse)
-		draw_rect(lr, Color("#2a2114") if hover else Color("#17120c"))
-		draw_rect(lr, Color("#6a5226"), false, 1.5)
-		draw_string(f, Vector2(lr.position.x + 10, lr.position.y + 18), Data.ITENS[chave][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#e8d9a8") if q > 0 else Color("#6a6a6a"))
-		draw_string(f, Vector2(lr.position.x + 10, lr.position.y + 35), desc[chave], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#9a8a68"))
-		draw_string(f, Vector2(lr.position.x, lr.position.y + 26), "×%d" % q, HORIZONTAL_ALIGNMENT_RIGHT, lr.size.x - 12, 18, Color("#f1e6c0") if q > 0 else Color("#6a6a6a"))
-	draw_string(f, Vector2(r.position.x, r.end.y - 14), "Clique no item para usar · passe o mouse e aperte 1–9/0 para pôr no atalho · I fecha", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color("#8a7a58"))
+	draw_string(f, Vector2(r.position.x, r.position.y + 24), "Bolsa e Equipamento", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color("#f1e6c0"))
+	var cg: float = jogo.carga()
+	var cp: float = jogo.capacidade()
+	var sobre: bool = cg > cp
+	draw_string(f, Vector2(r.position.x + 12, r.position.y + 44), "Carga %.1f / %.1f kg%s" % [cg, cp, "  (sobrecarregado: andando devagar)" if sobre else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#ff7a6a") if sobre else Color("#cdbb8a"))
+	draw_string(f, Vector2(r.position.x, r.position.y + 44), "Ouro %d" % P["ouro"], HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 12, 12, Color("#f1c40f"))
+	draw_rect(Rect2(r.position.x + 12, r.position.y + 49, r.size.x - 24, 6), Color("#1a1410"))
+	draw_rect(Rect2(r.position.x + 12, r.position.y + 49, (r.size.x - 24) * clampf(cg / maxf(cp, 1.0), 0.0, 1.0), 6), Color("#c0392b") if sobre else Color("#b8923a"))
+	for i in jogo.ABAS.size():
+		var ar: Rect2 = jogo.aba_rect(i)
+		draw_rect(ar, Color("#3a2c16") if jogo.aba == i else Color("#17120c"))
+		draw_rect(ar, Color("#b8923a") if jogo.aba == i else Color("#6a5226"), false, 1.5)
+		draw_string(f, Vector2(ar.position.x, ar.position.y + 18), jogo.ABAS[i], HORIZONTAL_ALIGNMENT_CENTER, ar.size.x, 13, Color("#f1e6c0") if jogo.aba == i else Color("#9a8a68"))
+	var dica := ""
+	if jogo.aba == 0:
+		dica = "Clique: usar/equipar · sobre um consumível, 1–9/0 põe no atalho · I fecha"
+	elif jogo.aba == 1:
+		dica = "Clique em um item equipado para guardá-lo na bolsa"
+	elif jogo.aba == 2:
+		dica = "Criar exige estar perto da fogueira da vila"
+	else:
+		dica = "Clique: guardar 1 · Botão direito: pegar 1 · Shift: tudo"
+	if jogo.aba == 3 and not jogo.bau_perto():
+		draw_string(f, Vector2(r.position.x, r.position.y + 150), "Chegue perto do baú da vila", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 14, Color("#9a8a68"))
+		draw_string(f, Vector2(r.position.x, r.position.y + 170), "e aperte E (ele fica ao lado da fogueira).", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, Color("#7a6a4a"))
+	else:
+		var ls: Array = jogo.bolsa_linhas()
+		var vis: int = jogo.bolsa_visiveis()
+		jogo.bscroll = clampi(jogo.bscroll, 0, maxi(0, ls.size() - vis))
+		if ls.is_empty():
+			draw_string(f, Vector2(r.position.x, r.position.y + 130), "Vazio — derrote monstros para coletar materiais.", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 13, Color("#7a6a4a"))
+		for i in vis:
+			var idx: int = jogo.bscroll + i
+			if idx >= ls.size():
+				break
+			var l: Dictionary = ls[idx]
+			var lr: Rect2 = jogo.bolsa_linha(i)
+			var ok: bool = l["ok"]
+			draw_rect(lr, Color("#2a2114") if lr.has_point(mouse) else Color("#17120c"))
+			draw_rect(lr, Color("#6a5226"), false, 1.5)
+			draw_string(f, Vector2(lr.position.x + 10, lr.position.y + 16), l["t"], HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 70, 14, Color("#e8d9a8") if ok else Color("#6a6a6a"))
+			draw_string(f, Vector2(lr.position.x + 10, lr.position.y + 31), l["s"], HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 20, 11, Color("#9a8a68") if ok else Color("#5a5a5a"))
+			draw_string(f, Vector2(lr.position.x, lr.position.y + 20), l["r"], HORIZONTAL_ALIGNMENT_RIGHT, lr.size.x - 10, 15, Color("#f1e6c0") if ok else Color("#6a6a6a"))
+		if ls.size() > vis:
+			draw_string(f, Vector2(r.position.x, r.end.y - 28), "roda do mouse rola a lista (%d/%d)" % [jogo.bscroll + 1, ls.size()], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color("#7a6a4a"))
+	draw_string(f, Vector2(r.position.x, r.end.y - 12), dica, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color("#8a7a58"))

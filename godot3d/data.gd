@@ -89,3 +89,46 @@ static func dados(n: int, faces: int) -> int:
 
 # forma do desenho de cada monstro (hum = humanoide)
 const FORMA := {"lobo": "quad", "lobo_gelo": "quad", "aranha": "aranha", "escorpiao": "aranha", "esqueleto": "esq", "espectro": "fantasma"}
+
+# Objetos do jogo: t = tipo, p = peso (kg). Consumíveis, materiais, armas, armaduras e mochilas.
+const OBJ := {
+	"pocao": {"n": "Poção de Cura", "t": "consumo", "p": 0.5, "d": "Cura 2d4+2 PV"},
+	"grande": {"n": "Poção de Cura Maior", "t": "consumo", "p": 0.8, "d": "Cura 4d4+4 PV"},
+	"energia": {"n": "Poção de Energia", "t": "consumo", "p": 0.5, "d": "Restaura espaços de magia"},
+	"carne_assada": {"n": "Carne Assada", "t": "consumo", "p": 0.5, "d": "Cura 2d6+2 PV"},
+	"erva": {"n": "Erva Medicinal", "t": "material", "p": 0.1},
+	"couro": {"n": "Couro", "t": "material", "p": 0.5},
+	"pano": {"n": "Pano", "t": "material", "p": 0.2},
+	"ferro": {"n": "Barra de Ferro", "t": "material", "p": 1.0},
+	"madeira": {"n": "Madeira", "t": "material", "p": 1.5},
+	"osso": {"n": "Osso", "t": "material", "p": 0.3},
+	"carne": {"n": "Carne Crua", "t": "material", "p": 0.6},
+	"espada_ferro": {"n": "Espada de Ferro", "t": "arma", "p": 4.0, "dano": 2},
+	"adaga_aco": {"n": "Adaga de Aço", "t": "arma", "p": 1.2, "dano": 2},
+	"maca_ferro": {"n": "Maça de Ferro", "t": "arma", "p": 5.0, "dano": 2},
+	"cajado_runico": {"n": "Cajado Rúnico", "t": "arma", "p": 2.5, "dano": 2},
+	"gibao_couro": {"n": "Gibão de Couro", "t": "armadura", "p": 3.0, "ca": 1},
+	"cota_malha": {"n": "Cota de Malha", "t": "armadura", "p": 8.0, "ca": 2},
+	"armadura_placas": {"n": "Armadura de Placas", "t": "armadura", "p": 14.0, "ca": 3},
+	"mochila_pequena": {"n": "Mochila Pequena", "t": "mochila", "p": 1.0, "cap": 10, "red": 0.10},
+	"mochila_media": {"n": "Mochila Média", "t": "mochila", "p": 2.0, "cap": 20, "red": 0.20},
+	"mochila_grande": {"n": "Mochila Grande", "t": "mochila", "p": 3.0, "cap": 35, "red": 0.30},
+}
+
+# Receitas (r = item criado, i = materiais). Criar exige estar perto da fogueira da vila.
+const RECEITAS := [
+	{"r": "pocao", "i": {"erva": 2}},
+	{"r": "grande", "i": {"erva": 5, "pano": 1}},
+	{"r": "energia", "i": {"erva": 3, "osso": 2}},
+	{"r": "carne_assada", "i": {"carne": 1}},
+	{"r": "gibao_couro", "i": {"couro": 4, "pano": 2}},
+	{"r": "cota_malha", "i": {"ferro": 5, "couro": 2}},
+	{"r": "armadura_placas", "i": {"ferro": 10, "couro": 3}},
+	{"r": "espada_ferro", "i": {"ferro": 4, "madeira": 1}},
+	{"r": "adaga_aco", "i": {"ferro": 2, "couro": 1}},
+	{"r": "maca_ferro", "i": {"ferro": 4, "madeira": 2}},
+	{"r": "cajado_runico", "i": {"madeira": 3, "osso": 2, "erva": 2}},
+	{"r": "mochila_pequena", "i": {"couro": 5, "pano": 2}},
+	{"r": "mochila_media", "i": {"couro": 10, "pano": 4}},
+	{"r": "mochila_grande", "i": {"couro": 16, "pano": 8, "ferro": 2}},
+]

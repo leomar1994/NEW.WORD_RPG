@@ -1,6 +1,6 @@
 extends Node2D
 # Reinos de Pixel (Godot) - etapa 1: mundo, combate D&D, missões da Guilda e mundo em expansão.
-# Controles: WASD (ou setas) mover; o mouse aponta a direção; botão esquerdo (segure) ataca/lança magia na direção do mouse; botão direito (ou Shift) defende com o escudo; I ou B abre a bolsa; roda do mouse (ou + e -) afasta/aproxima a câmera;
+# Controles: WASD (ou setas) mover; o mouse aponta a direção; botão esquerdo (segure) ataca/lança magia na direção do mouse; botão direito (ou Shift) defende com o escudo; I ou B abre a bolsa (equipar, criar, baú); E perto do baú da vila abre o baú; roda do mouse (ou + e -) afasta/aproxima a câmera;
 # 1..9 e 0 = barra de habilidades/itens (também usam a mira); E ou clique no NPC para falar; M mapa.
 
 const T := Data.T
@@ -40,7 +40,11 @@ var mira := Vector2.ZERO        # posição do mouse no chão (em pixels do jogo
 var ignora_clique := 0
 var bolsa := false              # inventário aberto
 var zoom := 13.0                # distância da câmera (roda do mouse, + e -)
-const ORDEM_ITENS := ["pocao", "grande", "energia"]
+var ABAS := ["Bolsa", "Equip.", "Criar", "Baú"]
+var aba := 0
+var bscroll := 0
+var bau := {}
+var bau_pos := Vector2((VX + 2.2) * T, (VY + 1.6) * T)
 
 func _ready() -> void:
 	randomize()
@@ -124,7 +128,10 @@ func _novo_jogo(cls: String) -> void:
 	var pv: int = int(c["pv"]) + Data.modv(int(a["con"]))
 	P = {"cls": cls, "nivel": 1, "xp": 0, "ouro": 20, "x": VX * T + 16.0, "y": (VY + 1) * T * 1.0, "a": a,
 		"pvmax": pv, "pv": pv, "cdA": 0.0, "cdF": 0.0, "slots": 2, "face": 1,
-		"inv": {"pocao": 2, "grande": 0, "energia": 1}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0, "def": false}
+		"inv": _inv_inicial(), "eq": {"arma": "", "corpo": "", "mochila": ""}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0, "def": false}
+	bau = {}
+	aba = 0
+	bscroll = 0
 	wseed = randi()
 	regs = []
 	feitas = 0
@@ -334,7 +341,7 @@ func _prof() -> int:
 	return 2 + floori((int(P["nivel"]) - 1) / 4.0)
 
 func _ca() -> int:
-	return int(Data.CLASSES[P["cls"]]["ca"]) + (1 if P["casa"] else 0)
+	return int(Data.CLASSES[P["cls"]]["ca"]) + (1 if P["casa"] else 0) + _bonus_ca()
 
 # ===================== COMBATE =====================
 func _perto(raio: float):
@@ -374,6 +381,7 @@ func _atacar(m: Dictionary, esp := "") -> void:
 			dm += Data.dados(3, 6)
 		elif not estava_alerta:
 			dm += Data.dados(1, 6)
+	dm += _bonus_dano()
 	dm = max(1, dm)
 	_log("🎲 %d+%d=%d vs CA %d — %s%d de dano" % [dado, bonus, tot, M["ca"], "CRÍTICO! " if crit else "", dm], "#f1c40f" if crit else "#ffffff")
 	_ferir(m, dm, crit)
@@ -405,8 +413,18 @@ func _ferir(m: Dictionary, dm: int, crit := false) -> void:
 		elif sorte < 0.30:
 			drop = "energia"
 		if drop != "":
-			P["inv"][drop] += 1
-			_log("🎒 Achou: %s (guardado na bolsa)" % Data.ITENS[drop][0], "#f39c12")
+			if _dar(drop):
+				_log("🎒 Achou: %s (guardado na bolsa)" % Data.OBJ[drop]["n"], "#f39c12")
+			else:
+				_log("Bolsa cheia! Deixou %s para trás." % Data.OBJ[drop]["n"], "#e74c3c")
+		if randf() < 0.55:
+			var mats := ["erva", "couro", "pano", "ferro", "madeira", "osso", "carne", "couro", "erva", "osso", "carne"]
+			var mk: String = mats[randi() % mats.size()]
+			var mq := 2 if randf() < 0.3 else 1
+			if _dar(mk, mq):
+				_log("🎒 Coletou: %s ×%d" % [Data.OBJ[mk]["n"], mq], "#f39c12")
+			else:
+				_log("Bolsa cheia! Deixou %s para trás." % Data.OBJ[mk]["n"], "#e74c3c")
 		if mis != null and mis["alvo"] == m["id"] and int(mis["n"]) < int(mis["qtd"]):
 			mis["n"] += 1
 			if int(mis["n"]) >= int(mis["qtd"]):
@@ -479,7 +497,7 @@ func _usar_slot(i: int) -> void:
 		var it := _bolsa_item_em(get_viewport().get_mouse_position())
 		if it != "":
 			P["barra"][i] = it
-			_log("Colocou %s no atalho %d." % [Data.ITENS[it][0], (i + 1) % 10], "#f1c40f")
+			_log("Colocou %s no atalho %d." % [Data.OBJ[it]["n"], (i + 1) % 10], "#f1c40f")
 		return
 	var b: Array = P["barra"]
 	var e: String = b[i]
@@ -488,42 +506,255 @@ func _usar_slot(i: int) -> void:
 	elif e != "":
 		_pocao(e)
 
-# Retângulo da bolsa na tela e das linhas de item (usado pelo HUD e pelo clique).
+# ===================== BOLSA, EQUIPAMENTO, CRIAÇÃO E BAÚ =====================
+func _inv_inicial() -> Dictionary:
+	var d := {}
+	for k in Data.OBJ:
+		d[k] = 0
+	d["pocao"] = 2
+	d["energia"] = 1
+	return d
+
+func _red() -> float:
+	var mo: String = P["eq"]["mochila"]
+	return float(Data.OBJ[mo]["red"]) if mo != "" else 0.0
+
+func carga() -> float:
+	var s := 0.0
+	for k in Data.OBJ:
+		s += float(P["inv"][k]) * float(Data.OBJ[k]["p"])
+	return s * (1.0 - _red())
+
+func capacidade() -> float:
+	var mo: String = P["eq"]["mochila"]
+	var extra := float(Data.OBJ[mo]["cap"]) if mo != "" else 0.0
+	return maxf(10.0, 20.0 + 3.0 * float(Data.modv(int(P["a"]["for"]))) + extra)
+
+func _cabe(k: String, q: int) -> bool:
+	return carga() + float(Data.OBJ[k]["p"]) * float(q) * (1.0 - _red()) <= capacidade() + 0.001
+
+func _dar(k: String, q := 1) -> bool:
+	if not _cabe(k, q):
+		return false
+	P["inv"][k] += q
+	return true
+
+func _bonus_dano() -> int:
+	var a: String = P["eq"]["arma"]
+	return int(Data.OBJ[a]["dano"]) if a != "" else 0
+
+func _bonus_ca() -> int:
+	var a: String = P["eq"]["corpo"]
+	return int(Data.OBJ[a]["ca"]) if a != "" else 0
+
+func _slot_de(k: String) -> String:
+	var t: String = Data.OBJ[k]["t"]
+	if t == "arma":
+		return "arma"
+	if t == "armadura":
+		return "corpo"
+	if t == "mochila":
+		return "mochila"
+	return ""
+
+func _equipar(k: String) -> void:
+	var s := _slot_de(k)
+	if s == "" or int(P["inv"][k]) <= 0:
+		return
+	P["inv"][k] -= 1
+	var antigo: String = P["eq"][s]
+	P["eq"][s] = k
+	if antigo != "":
+		P["inv"][antigo] += 1
+	_log("Equipou %s." % Data.OBJ[k]["n"], "#f1c40f")
+
+func _desequipar(s: String) -> void:
+	var k: String = P["eq"][s]
+	if k == "":
+		return
+	P["eq"][s] = ""
+	P["inv"][k] += 1
+	_log("Guardou %s na bolsa." % Data.OBJ[k]["n"], "#dddddd")
+
+func _pode_criar(r: Dictionary) -> bool:
+	for k in r["i"]:
+		if int(P["inv"][k]) < int(r["i"][k]):
+			return false
+	return true
+
+func _criar(i: int) -> void:
+	var r: Dictionary = Data.RECEITAS[i]
+	if not seguro():
+		_log("Para criar, fique perto da fogueira da vila.", "#e74c3c")
+		return
+	if not _pode_criar(r):
+		_log("Faltam materiais.", "#e74c3c")
+		return
+	var antes := carga()
+	for k in r["i"]:
+		P["inv"][k] -= int(r["i"][k])
+	P["inv"][r["r"]] += 1
+	if carga() > capacidade() and carga() > antes:
+		P["inv"][r["r"]] -= 1
+		for k in r["i"]:
+			P["inv"][k] += int(r["i"][k])
+		_log("Sem espaço na bolsa para o item criado.", "#e74c3c")
+		return
+	_log("Criou %s." % Data.OBJ[r["r"]]["n"], "#7bed9f")
+
+func bau_perto() -> bool:
+	return Vector2(P["x"], P["y"]).distance_to(bau_pos) < T * 2.4
+
+func _bau_mover(k: String, para_bau: bool, tudo: bool) -> void:
+	if not bau_perto():
+		_log("Chegue perto do baú da vila.", "#f1c40f")
+		return
+	var n := 1
+	if para_bau:
+		var tem: int = int(P["inv"][k])
+		if tem <= 0:
+			return
+		if tudo:
+			n = tem
+		P["inv"][k] -= n
+		bau[k] = int(bau.get(k, 0)) + n
+	else:
+		var no_bau: int = int(bau.get(k, 0))
+		if no_bau <= 0:
+			return
+		if tudo:
+			n = no_bau
+		while n > 0 and not _cabe(k, n):
+			n -= 1
+		if n <= 0:
+			_log("Bolsa cheia.", "#e74c3c")
+			return
+		bau[k] = no_bau - n
+		P["inv"][k] += n
+
+func _desc(k: String) -> String:
+	var o: Dictionary = Data.OBJ[k]
+	var t: String = o["t"]
+	if t == "consumo":
+		return "%s · %.1f kg" % [o["d"], float(o["p"])]
+	if t == "arma":
+		return "+%d dano · %.1f kg" % [int(o["dano"]), float(o["p"])]
+	if t == "armadura":
+		return "+%d CA · %.1f kg" % [int(o["ca"]), float(o["p"])]
+	if t == "mochila":
+		return "+%d capacidade, -%d%% peso · %.1f kg" % [int(o["cap"]), int(float(o["red"]) * 100.0), float(o["p"])]
+	return "Material · %.1f kg" % float(o["p"])
+
 func bolsa_rect() -> Rect2:
 	var tam := get_viewport().get_visible_rect().size
-	var h := 96.0 + 48.0 * ORDEM_ITENS.size()
-	return Rect2(tam.x - 380.0, tam.y / 2.0 - h / 2.0 - 30.0, 360.0, h)
+	return Rect2(tam.x - 420.0, 60.0, 400.0, maxf(260.0, tam.y - 180.0))
+
+func aba_rect(i: int) -> Rect2:
+	var r := bolsa_rect()
+	var w := (r.size.x - 24.0) / float(ABAS.size())
+	return Rect2(r.position.x + 12.0 + w * i, r.position.y + 62.0, w - 4.0, 26.0)
+
+func bolsa_visiveis() -> int:
+	return maxi(1, int((bolsa_rect().size.y - 140.0) / 40.0))
 
 func bolsa_linha(i: int) -> Rect2:
 	var r := bolsa_rect()
-	return Rect2(r.position.x + 12.0, r.position.y + 56.0 + 48.0 * i, r.size.x - 24.0, 42.0)
+	return Rect2(r.position.x + 12.0, r.position.y + 96.0 + 40.0 * i, r.size.x - 24.0, 36.0)
 
+func bolsa_linhas() -> Array:
+	var out: Array = []
+	if aba == 0:
+		for k in Data.OBJ:
+			var q: int = int(P["inv"][k])
+			if q > 0:
+				out.append({"k": k, "t": Data.OBJ[k]["n"], "s": _desc(k), "r": "×%d" % q, "ok": true})
+	elif aba == 1:
+		var nomes := {"arma": "Arma", "corpo": "Armadura", "mochila": "Mochila"}
+		for s in ["arma", "corpo", "mochila"]:
+			var k: String = P["eq"][s]
+			var titulo: String = "%s: —" % nomes[s]
+			var sub := "vazio — equipe pela aba Bolsa"
+			if k != "":
+				titulo = "%s: %s" % [nomes[s], Data.OBJ[k]["n"]]
+				sub = _desc(k) + " · clique para guardar"
+			out.append({"k": s, "t": titulo, "s": sub, "r": "", "ok": k != ""})
+	elif aba == 2:
+		for i in Data.RECEITAS.size():
+			var r: Dictionary = Data.RECEITAS[i]
+			var sm := ""
+			for k in r["i"]:
+				sm += "%s %d/%d   " % [Data.OBJ[k]["n"], mini(int(P["inv"][k]), int(r["i"][k])), int(r["i"][k])]
+			out.append({"k": str(i), "t": Data.OBJ[r["r"]]["n"], "s": sm, "r": "Criar", "ok": _pode_criar(r)})
+	else:
+		for k in Data.OBJ:
+			var a: int = int(P["inv"][k])
+			var b: int = int(bau.get(k, 0))
+			if a > 0 or b > 0:
+				out.append({"k": k, "t": Data.OBJ[k]["n"], "s": "Bolsa ×%d  ·  Baú ×%d" % [a, b], "r": "", "ok": true})
+	return out
+
+# Consumível sob o mouse na aba Bolsa (para pôr no atalho 1–9/0).
 func _bolsa_item_em(pos: Vector2) -> String:
-	for i in ORDEM_ITENS.size():
+	if aba != 0:
+		return ""
+	var ls := bolsa_linhas()
+	for i in bolsa_visiveis():
+		var idx := bscroll + i
+		if idx >= ls.size():
+			break
 		if bolsa_linha(i).has_point(pos):
-			return ORDEM_ITENS[i]
+			var k: String = ls[idx]["k"]
+			if Data.OBJ[k]["t"] == "consumo":
+				return k
 	return ""
 
-func _bolsa_clique(pos: Vector2) -> void:
-	var it := _bolsa_item_em(pos)
-	if it != "":
-		_pocao(it)
+func _bolsa_clique(pos: Vector2, btn: int, shift: bool) -> void:
+	for i in ABAS.size():
+		if aba_rect(i).has_point(pos):
+			aba = i
+			bscroll = 0
+			return
+	var ls := bolsa_linhas()
+	for i in bolsa_visiveis():
+		var idx := bscroll + i
+		if idx >= ls.size():
+			break
+		if not bolsa_linha(i).has_point(pos):
+			continue
+		var l: Dictionary = ls[idx]
+		if aba == 0:
+			var t: String = Data.OBJ[l["k"]]["t"]
+			if t == "consumo":
+				_pocao(l["k"])
+			elif _slot_de(l["k"]) != "":
+				_equipar(l["k"])
+		elif aba == 1:
+			_desequipar(l["k"])
+		elif aba == 2:
+			_criar(int(l["k"]))
+		else:
+			_bau_mover(l["k"], btn == MOUSE_BUTTON_LEFT, shift)
+		return
 
 func _pocao(chave: String) -> void:
 	if parado or P["pv"] <= 0:
 		return
 	if int(P["inv"][chave]) <= 0:
-		_log("Você não tem %s." % Data.ITENS[chave][0], "#e74c3c")
+		_log("Você não tem %s." % Data.OBJ[chave]["n"], "#e74c3c")
 		return
 	P["inv"][chave] -= 1
 	if chave == "energia":
 		P["slots"] = _slots_max()
 		_log("🧪 Espaços de magia restaurados.", "#74b9ff")
 		return
-	var h: int = Data.dados(2, 4) + 2 if chave == "pocao" else Data.dados(4, 4) + 4
+	var h: int = Data.dados(2, 4) + 2
+	if chave == "grande":
+		h = Data.dados(4, 4) + 4
+	elif chave == "carne_assada":
+		h = Data.dados(2, 6) + 2
 	P["pv"] = min(int(P["pvmax"]), int(P["pv"]) + h)
 	_flutuar(Vector2(P["x"], P["y"] - 20), "+%d" % h, "#2ecc71")
-	_log("🧪 %s: +%d PV" % [Data.ITENS[chave][0], h], "#2ecc71")
+	_log("🧪 %s: +%d PV" % [Data.OBJ[chave]["n"], h], "#2ecc71")
 
 func _monstro_ataca(m: Dictionary) -> void:
 	var M: Dictionary = Data.MON[m["id"]]
@@ -637,6 +868,11 @@ func _falar() -> void:
 			dlg = n["id"]
 			_texto_dialogo()
 			return
+	if bau_perto():
+		bolsa = true
+		aba = 3
+		bscroll = 0
+		return
 	if Vector2(P["x"] - (VX + 6) * T, P["y"] - (VY + 4.7) * T).length() < T * 2:
 		P["pv"] = P["pvmax"]
 		P["slots"] = _slots_max()
@@ -679,9 +915,11 @@ func _dialogo_tecla(k: int) -> void:
 		if chave != "":
 			var preco: int = Data.ITENS[chave][1]
 			if int(P["ouro"]) >= preco:
-				P["ouro"] -= preco
-				P["inv"][chave] += 1
-				_log("🛒 Comprou %s." % Data.ITENS[chave][0], "#7bed9f")
+				if _dar(chave):
+					P["ouro"] -= preco
+					_log("🛒 Comprou %s." % Data.OBJ[chave]["n"], "#7bed9f")
+				else:
+					_log("Bolsa cheia (%.1f/%.1f kg)." % [carga(), capacidade()], "#e74c3c")
 			else:
 				_log("Ouro insuficiente.", "#e74c3c")
 			_texto_dialogo()
@@ -705,6 +943,16 @@ func seguro() -> bool:
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed and tela == "jogo":
+		var mp: Vector2 = ev.position
+		if bolsa and bolsa_rect().has_point(mp):
+			if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
+				bscroll = maxi(0, bscroll - 1)
+			elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				bscroll = mini(bscroll + 1, maxi(0, bolsa_linhas().size() - bolsa_visiveis()))
+			elif ev.button_index == MOUSE_BUTTON_LEFT or ev.button_index == MOUSE_BUTTON_RIGHT:
+				_bolsa_clique(mp, ev.button_index, ev.shift_pressed)
+				ignora_clique = Time.get_ticks_msec() + 300
+			return
 		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
 			zoom = clampf(zoom - 1.2, 6.0, 26.0)
 			return
@@ -712,10 +960,6 @@ func _unhandled_input(ev: InputEvent) -> void:
 			zoom = clampf(zoom + 1.2, 6.0, 26.0)
 			return
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-		if bolsa and tela == "jogo":
-			_bolsa_clique(ev.position)
-			ignora_clique = Time.get_ticks_msec() + 300
-			return
 		_clicar(ev.position)
 		return
 	if not (ev is InputEventKey) or not ev.pressed or ev.echo:
@@ -758,13 +1002,14 @@ func _process(dt: float) -> void:
 	var ch := _chao(get_viewport().get_mouse_position())
 	if ch != Vector2.INF:
 		mira = ch
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and dlg == "" and not bolsa and Time.get_ticks_msec() > ignora_clique:
+	var sobre_bolsa: bool = bolsa and bolsa_rect().has_point(get_viewport().get_mouse_position())
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and dlg == "" and not sobre_bolsa and Time.get_ticks_msec() > ignora_clique:
 		_usar_q()
 	P["cdA"] = max(0.0, P["cdA"] - dt)
 	P["cdF"] = max(0.0, P["cdF"] - dt)
 	P["atq_t"] = max(0.0, P["atq_t"] - dt)
 	P["dano_t"] = max(0.0, P["dano_t"] - dt)
-	P["def"] = dlg == "" and P["pv"] > 0 and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_key_pressed(KEY_SHIFT))
+	P["def"] = dlg == "" and P["pv"] > 0 and not sobre_bolsa and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_key_pressed(KEY_SHIFT))
 	P["mov"] = false
 	if dlg == "" and P["pv"] > 0:
 		var v := Vector2.ZERO
@@ -775,7 +1020,7 @@ func _process(dt: float) -> void:
 		if v != Vector2.ZERO:
 			P["mov"] = true
 			P["anim"] += dt * 10.0
-			v = v.normalized() * (60.0 if P.get("def", false) else 110.0) * dt
+			v = v.normalized() * (60.0 if P.get("def", false) else 110.0) * (0.65 if carga() > capacidade() else 1.0) * dt
 			if _livre(P["x"] + v.x, P["y"]):
 				P["x"] += v.x
 			if _livre(P["x"], P["y"] + v.y):

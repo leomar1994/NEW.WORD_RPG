@@ -103,7 +103,72 @@ func _ready() -> void:
 	mat_flash.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat_flash.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_montar_fogueira()
+	_montar_bau()
 	_montar_particulas()
+
+# Baú da vila (guardar itens). Posição vem de jogo.bau_pos.
+func _montar_bau() -> void:
+	var b := Node3D.new()
+	b.position = Vector3(jogo.bau_pos.x / float(T), 0.0, jogo.bau_pos.y / float(T))
+	add_child(b)
+	var partes := [
+		[Vector3(0.9, 0.5, 0.58), Vector3(0, 0.25, 0), Color("#6b4423"), 0.85],
+		[Vector3(0.94, 0.18, 0.62), Vector3(0, 0.59, 0), Color("#7a4e28"), 0.8],
+		[Vector3(0.08, 0.72, 0.64), Vector3(-0.28, 0.3, 0), Color("#3a3a3f"), 0.45],
+		[Vector3(0.08, 0.72, 0.64), Vector3(0.28, 0.3, 0), Color("#3a3a3f"), 0.45],
+		[Vector3(0.12, 0.14, 0.05), Vector3(0, 0.5, 0.31), Color("#c9a24a"), 0.4],
+	]
+	for p in partes:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = p[0]
+		mi.mesh = bm
+		mi.position = p[1]
+		mi.material_override = _mat(p[2], 0.0, p[3])
+		b.add_child(mi)
+	var l := _etiqueta("Baú (E)", 40, Color("#f1c40f"))
+	l.position = Vector3(0, 1.25, 0)
+	b.add_child(l)
+
+# Equipamento visível no herói: mochila nas costas e ombreiras conforme a armadura.
+func _equip_visual(P: Dictionary) -> void:
+	var eq: Dictionary = P["eq"]
+	var mo: MeshInstance3D = heroi.get_node_or_null("mochila_vis")
+	if eq["mochila"] == "":
+		if mo != null:
+			mo.visible = false
+	else:
+		if mo == null:
+			mo = MeshInstance3D.new()
+			mo.name = "mochila_vis"
+			mo.mesh = BoxMesh.new()
+			heroi.add_child(mo)
+		var tams := {"mochila_pequena": Vector3(0.36, 0.4, 0.16), "mochila_media": Vector3(0.44, 0.55, 0.2), "mochila_grande": Vector3(0.52, 0.72, 0.26)}
+		var cores := {"mochila_pequena": Color("#6b4a2a"), "mochila_media": Color("#4a5a3a"), "mochila_grande": Color("#7a2a22")}
+		var tam: Vector3 = tams[eq["mochila"]]
+		(mo.mesh as BoxMesh).size = tam
+		mo.material_override = _mat(cores[eq["mochila"]])
+		mo.position = Vector3(0, 1.28, -0.2 - tam.z * 0.5)
+		mo.visible = true
+	var tier: int = {"gibao_couro": 1, "cota_malha": 2, "armadura_placas": 3}.get(eq["corpo"], 0)
+	for lado in [-1, 1]:
+		var nome := "ombro_%d" % lado
+		var om: MeshInstance3D = heroi.get_node_or_null(nome)
+		if tier == 0:
+			if om != null:
+				om.visible = false
+			continue
+		if om == null:
+			om = MeshInstance3D.new()
+			om.name = nome
+			om.mesh = SphereMesh.new()
+			heroi.add_child(om)
+		var rr := 0.09 + 0.04 * tier
+		(om.mesh as SphereMesh).radius = rr
+		(om.mesh as SphereMesh).height = rr * 2.0
+		om.material_override = _mat([Color("#6b4a2a"), Color("#8a929c"), Color("#b4bac2")][tier - 1], 0.0, 0.5 if tier > 1 else 0.85)
+		om.position = Vector3(0.3 * lado, 1.48, 0.0)
+		om.visible = true
 
 # ------------------------------------------------------------ materiais e primitivas
 func _mat(c: Color, emis: float = 0.0, rug: float = 0.85) -> StandardMaterial3D:
@@ -840,6 +905,7 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 		heroi_cls = cls
 		add_child(heroi)
 		pant = pp
+	_equip_visual(P)
 	var alvo_mira: Vector2 = (jogo.mira as Vector2) / float(T) - pp
 	if alvo_mira.length() > 0.15:
 		heroi_yaw = atan2(alvo_mira.x, alvo_mira.y)
