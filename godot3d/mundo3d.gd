@@ -256,11 +256,11 @@ func _montar_mapa() -> void:
 	caixa.size = Vector3(1, 1, 1)
 	raiz_mapa.add_child(_mm(caixa, tf, cores, false))
 	# árvores: tronco + duas copas cônicas
-	var tr := CylinderMesh.new()
-	tr.top_radius = 0.08
-	tr.bottom_radius = 0.12
-	tr.height = 0.8
-	tr.radial_segments = 8
+	var tronco := CylinderMesh.new()
+	tronco.top_radius = 0.08
+	tronco.bottom_radius = 0.12
+	tronco.height = 0.8
+	tronco.radial_segments = 8
 	var cp := CylinderMesh.new()
 	cp.top_radius = 0.0
 	cp.bottom_radius = 0.5
@@ -286,7 +286,7 @@ func _montar_mapa() -> void:
 		cr_c.append(cc)
 		tf_c.append(Transform3D(Basis.from_scale(Vector3(s * 0.7, s * 0.7, s * 0.7)), base + Vector3(0, 1.65 * s, 0)))
 		cr_c.append(cc.lightened(0.08))
-	raiz_mapa.add_child(_mm(tr, tf_t, cr_t, true))
+	raiz_mapa.add_child(_mm(tronco, tf_t, cr_t, true))
 	raiz_mapa.add_child(_mm(cp, tf_c, cr_c, true))
 	_montar_casas()
 
@@ -413,22 +413,124 @@ func _modelo_glb(caminho: String, altura: float) -> Node3D:
 		base = bb.position.y
 	inst.scale = Vector3(k, k, k)
 	inst.position = Vector3(-centro.x * k, -base * k, -centro.z * k)
-	var env := Node3D.new()
-	env.add_child(inst)
-	env.set_meta("glb", true)
+	var envo := Node3D.new()
+	envo.add_child(inst)
+	envo.set_meta("glb", true)
 	var aps := inst.find_children("*", "AnimationPlayer", true, false)
+	var ap: AnimationPlayer = null
 	if aps.size() > 0:
-		env.set_meta("ap", aps[0])
+		ap = aps[0]
+	# animações em arquivos separados: <modelo>_andar.glb, _parado, _atacando, _defendendo
+	var raiz_nome := caminho.trim_suffix(".glb")
+	for tipo in ["parado", "andar", "atacando", "defendendo"]:
+		var cam2 := "%s_%s.glb" % [raiz_nome, tipo]
+		if not ResourceLoader.exists(cam2):
+			continue
+		var ps2 = load(cam2)
+		if not (ps2 is PackedScene):
+			continue
+		var tmp := (ps2 as PackedScene).instantiate()
+		var aps2 := tmp.find_children("*", "AnimationPlayer", true, false)
+		if aps2.size() > 0:
+			var ap2: AnimationPlayer = aps2[0]
+			var nome_a := ""
+			for nm in ap2.get_animation_list():
+				if String(nm) != "RESET":
+					nome_a = String(nm)
+					break
+			if nome_a != "":
+				if ap == null:
+					ap = AnimationPlayer.new()
+					inst.add_child(ap)
+				var anim: Animation = ap2.get_animation(nome_a).duplicate()
+				anim.loop_mode = Animation.LOOP_NONE if tipo == "atacando" or tipo == "defendendo" else Animation.LOOP_LINEAR
+				var lib: AnimationLibrary
+				if ap.has_animation_library(""):
+					lib = ap.get_animation_library("")
+				else:
+					lib = AnimationLibrary.new()
+					ap.add_animation_library("", lib)
+				lib.add_animation(tipo, anim)
+		tmp.queue_free()
+	if ap != null:
+		envo.set_meta("ap", ap)
+	else:
+		var sks := inst.find_children("*", "Skeleton3D", true, false)
+		if sks.size() > 0:
+			var sk: Skeleton3D = sks[0]
+			var ossos := {}
+			for suf in ["hips", "spine", "spine1", "spine2", "leftupleg", "leftleg", "rightupleg", "rightleg", "leftarm", "leftforearm", "rightarm", "rightforearm", "head"]:
+				ossos[suf] = _osso(sk, suf)
+			if int(ossos["hips"]) >= 0 and int(ossos["leftupleg"]) >= 0:
+				envo.set_meta("skel", sk)
+				envo.set_meta("ossos", ossos)
 	var ms: Array = []
-	_coletar(env, ms)
-	env.set_meta("meshes", ms)
-	return env
+	_coletar(envo, ms)
+	envo.set_meta("meshes", ms)
+	return envo
 
-func _anim_glb(no: Node3D, tipo: String) -> void:
-	var ap: AnimationPlayer = no.get_meta("ap", null)
+func _osso(sk: Skeleton3D, suf: String) -> int:
+	for i in sk.get_bone_count():
+		if String(sk.get_bone_name(i)).to_lower().ends_with(suf):
+			return i
+	return -1
+
+# Gira o osso i em torno de um eixo do modelo (x = lado, y = cima, z = frente), a partir da pose de repouso.
+func _girar(no: Node3D, sk: Skeleton3D, i: int, eixo: Vector3, ang: float) -> void:
+	if i < 0:
+		return
+	var mundo_eixo: Vector3 = no.global_transform.basis.orthonormalized() * eixo
+	var eixo_sk: Vector3 = (sk.global_transform.basis.orthonormalized().inverse() * mundo_eixo).normalized()
+	var rest_q: Quaternion = sk.get_bone_rest(i).basis.orthonormalized().get_rotation_quaternion()
+	var r := Quaternion(eixo_sk, ang)
+	var p := sk.get_bone_parent(i)
+	if p < 0:
+		sk.set_bone_pose_rotation(i, r * rest_q)
+		return
+	var gp: Quaternion = sk.get_bone_global_pose(p).basis.orthonormalized().get_rotation_quaternion()
+	sk.set_bone_pose_rotation(i, gp.inverse() * r * gp * rest_q)
+
+func _pose_proc(no: Node3D, tipo: String, fase: float, prog: float) -> void:
+	var sk: Skeleton3D = no.get_meta("skel")
+	var b: Dictionary = no.get_meta("ossos")
+	var X := Vector3.RIGHT
+	var Y := Vector3.UP
+	var t := Time.get_ticks_msec() / 1000.0
+	var andando := tipo == "andar"
+	var s := sin(fase) if andando else 0.0
+	_girar(no, sk, b["spine"], X, sin(t * 1.6) * 0.02 + (0.06 if andando else 0.0))
+	_girar(no, sk, b["leftupleg"], X, 0.7 * s)
+	_girar(no, sk, b["leftleg"], X, 0.9 * maxf(0.0, s))
+	_girar(no, sk, b["rightupleg"], X, -0.7 * s)
+	_girar(no, sk, b["rightleg"], X, 0.9 * maxf(0.0, -s))
+	if tipo == "atacar":
+		var e := smoothstep(0.0, 1.0, prog)
+		_girar(no, sk, b["spine1"], Y, lerpf(-0.45, 0.45, e))
+		_girar(no, sk, b["rightarm"], X, lerpf(-2.6, -0.15, e))
+		_girar(no, sk, b["rightforearm"], X, lerpf(-0.2, -0.5, e))
+		_girar(no, sk, b["leftarm"], X, -0.45)
+		_girar(no, sk, b["leftforearm"], X, -0.5)
+	elif tipo == "defender":
+		_girar(no, sk, b["leftarm"], X, -1.3)
+		_girar(no, sk, b["leftforearm"], X, -1.1)
+		_girar(no, sk, b["rightarm"], X, -0.2)
+	else:
+		_girar(no, sk, b["spine1"], Y, 0.0)
+		_girar(no, sk, b["leftarm"], X, -0.3 * s)
+		_girar(no, sk, b["leftforearm"], X, -0.15)
+		_girar(no, sk, b["rightarm"], X, 0.3 * s)
+		_girar(no, sk, b["rightforearm"], X, -0.1)
+
+func _anim_glb(no: Node3D, tipo: String, fase: float = 0.0, prog: float = 0.0) -> void:
+	if no.has_meta("skel"):
+		_pose_proc(no, tipo, fase, prog)
+		return
+	if not no.has_meta("ap"):
+		return
+	var ap: AnimationPlayer = no.get_meta("ap")
 	if ap == null:
 		return
-	var chaves := {"idle": ["idle", "stand", "breath"], "andar": ["walk", "run", "move"], "atacar": ["attack", "slash", "hit", "punch", "strike"]}
+	var chaves := {"idle": ["idle", "stand", "breath", "parado"], "andar": ["walk", "run", "move", "andar"], "atacar": ["attack", "slash", "hit", "punch", "strike", "atacando"]}
 	var alvo := ""
 	for nome in ap.get_animation_list():
 		for ch in chaves[tipo]:
@@ -441,9 +543,9 @@ func _anim_glb(no: Node3D, tipo: String) -> void:
 		return
 	if ap.current_animation != alvo:
 		var a := ap.get_animation(alvo)
-		if a != null and tipo != "atacar":
+		if a != null and tipo != "atacar" and a.loop_mode == Animation.LOOP_NONE and not String(alvo).contains("atac"):
 			a.loop_mode = Animation.LOOP_LINEAR
-		ap.play(alvo)
+		ap.play(alvo, 0.15)
 
 # ------------------------------------------------------------ modelos
 func _humano(corpo: Color, pele: Color, perna: Color, comp_robe: bool) -> Node3D:
@@ -652,7 +754,7 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 	var sw := sin(an) * 0.75 if mov else 0.0
 	var respira := sin(Time.get_ticks_msec() / 400.0) * 0.03
 	if heroi.has_meta("glb"):
-		_anim_glb(heroi, "atacar" if atq > 0.0 else ("andar" if mov else "idle"))
+		_anim_glb(heroi, "atacar" if atq > 0.0 else ("andar" if mov else "idle"), an, 1.0 - atq / 0.25)
 		heroi.position.y = absf(sin(an)) * 0.07 if mov else respira * 0.5
 		_overlay(heroi, float(P["dano_t"]) > 0.0)
 		return
