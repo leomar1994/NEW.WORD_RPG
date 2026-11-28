@@ -45,6 +45,27 @@ func _ready() -> void:
 	env.fog_density = 0.014
 	env.glow_enabled = true
 	env.glow_intensity = 0.7
+	env.glow_hdr_threshold = 1.0
+	env.glow_bloom = 0.04
+	# acabamento sombrio: oclusão ambiente, reflexos, névoa volumétrica com raios de luz, cor dessaturada
+	env.ssao_enabled = true
+	env.ssao_radius = 1.4
+	env.ssao_intensity = 2.6
+	env.ssao_power = 1.6
+	env.ssr_enabled = true
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.2
+	env.ssr_fade_out = 2.0
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.022
+	env.volumetric_fog_albedo = Color(0.55, 0.58, 0.68)
+	env.volumetric_fog_emission = Color(0.02, 0.02, 0.035)
+	env.volumetric_fog_length = 48.0
+	env.volumetric_fog_anisotropy = 0.55
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.14
+	env.adjustment_saturation = 0.86
+	get_viewport().use_taa = true
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -52,6 +73,10 @@ func _ready() -> void:
 	sol.rotation_degrees = Vector3(-58, -35, 0)
 	sol.shadow_enabled = true
 	sol.directional_shadow_max_distance = 45.0
+	sol.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sol.shadow_blur = 1.6
+	sol.shadow_normal_bias = 1.4
+	sol.light_volumetric_fog_energy = 1.3
 	add_child(sol)
 	tocha = OmniLight3D.new()
 	tocha.omni_range = 11.0
@@ -634,6 +659,9 @@ func _tingir(no: Node3D, cor: Color) -> void:
 			nm.metallic = 0.0
 			nm.metallic_specular = 0.3
 			nm.roughness = 0.85
+			nm.rim_enabled = true      # contorno de luz, destaca a silhueta como nos jogos sombrios
+			nm.rim = 0.55
+			nm.rim_tint = 0.35
 			nm.emission_enabled = false
 			m.set_surface_override_material(s, nm)
 
