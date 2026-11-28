@@ -1,6 +1,6 @@
 extends Node2D
 # Reinos de Pixel (Godot) - etapa 1: mundo, combate D&D, missões da Guilda e mundo em expansão.
-# Controles: WASD (ou setas) mover; o mouse aponta a direção; botão esquerdo (segure) ataca/lança magia na direção do mouse;
+# Controles: WASD (ou setas) mover; o mouse aponta a direção; botão esquerdo (segure) ataca/lança magia na direção do mouse; botão direito (ou Shift) defende com o escudo;
 # 1..9 e 0 = barra de habilidades/itens (também usam a mira); E ou clique no NPC para falar; M mapa.
 
 const T := Data.T
@@ -121,7 +121,7 @@ func _novo_jogo(cls: String) -> void:
 	var pv: int = int(c["pv"]) + Data.modv(int(a["con"]))
 	P = {"cls": cls, "nivel": 1, "xp": 0, "ouro": 20, "x": VX * T + 16.0, "y": (VY + 1) * T * 1.0, "a": a,
 		"pvmax": pv, "pv": pv, "cdA": 0.0, "cdF": 0.0, "slots": 2, "face": 1,
-		"inv": {"pocao": 2, "grande": 0, "energia": 1}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0}
+		"inv": {"pocao": 2, "grande": 0, "energia": 1}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0, "def": false}
 	wseed = randi()
 	regs = []
 	feitas = 0
@@ -355,7 +355,7 @@ func _atacar(m: Dictionary, esp := "") -> void:
 	var crit := dado == 20
 	var ok := crit or (dado != 1 and tot >= int(M["ca"]))
 	var estava_alerta: bool = m["aggro"]
-	P["atq_t"] = 0.25
+	P["atq_t"] = 0.4
 	m["aggro"] = true
 	if not ok:
 		_flutuar(Vector2(m["x"], m["y"] - 20), "Errou (%d vs CA %d)" % [tot, M["ca"]], "#aaaaaa")
@@ -400,13 +400,13 @@ func _ferir(m: Dictionary, dm: int, crit := false) -> void:
 		_subir_nivel()
 
 func _usar_q() -> void:
-	if parado or P["cdA"] > 0 or P["pv"] <= 0:
+	if parado or P["cdA"] > 0 or P["pv"] <= 0 or P["def"]:
 		return
 	var c: Dictionary = Data.CLASSES[P["cls"]]
 	var m = _perto_mira(float(c["alc"]) + 0.4)
 	P["cdA"] = 0.6
 	if m == null:
-		P["atq_t"] = 0.25    # golpe no ar
+		P["atq_t"] = 0.4    # golpe no ar
 		if c["mira"] == "int":
 			var d := (mira - Vector2(P["x"], P["y"]))
 			if d.length() > 1.0:
@@ -438,7 +438,7 @@ func _usar_f() -> void:
 			return
 		P["slots"] -= 1
 		P["cdF"] = c["cd"]
-		P["atq_t"] = 0.25
+		P["atq_t"] = 0.4
 		_projetil(Vector2(P["x"], P["y"]), Vector2(alvo["x"], alvo["y"]), Color("#ff5a1a"))
 		_sangue(Vector2(alvo["x"], alvo["y"]), 26, Color("#ff7a2a"))
 		_log("🔥 Bola de Fogo!", "#e67e22")
@@ -489,12 +489,15 @@ func _monstro_ataca(m: Dictionary) -> void:
 	m["atq_t"] = 0.22
 	var dado := randi_range(1, 20)
 	var tot: int = dado + int(M["atq"])
-	if not (dado == 20 or (dado != 1 and tot >= _ca())):
-		_flutuar(Vector2(P["x"], P["y"] - 20), "Esquivou!", "#74b9ff")
+	var bloq: bool = P["def"]
+	if not (dado == 20 or (dado != 1 and tot >= _ca() + (4 if bloq else 0))):
+		_flutuar(Vector2(P["x"], P["y"] - 20), "🛡 Bloqueou!" if bloq else "Esquivou!", "#74b9ff")
 		return
 	var dm: int = Data.dados(int(M["dano"][0]), int(M["dano"][1])) + int(M["dano"][2])
 	if dado == 20:
 		dm += Data.dados(int(M["dano"][0]), int(M["dano"][1]))
+	if bloq:
+		dm = maxi(1, dm / 2)
 	P["pv"] -= dm
 	shake = 0.25
 	P["dano_t"] = 0.3
@@ -701,6 +704,7 @@ func _process(dt: float) -> void:
 	P["cdF"] = max(0.0, P["cdF"] - dt)
 	P["atq_t"] = max(0.0, P["atq_t"] - dt)
 	P["dano_t"] = max(0.0, P["dano_t"] - dt)
+	P["def"] = dlg == "" and P["pv"] > 0 and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_key_pressed(KEY_SHIFT))
 	P["mov"] = false
 	if dlg == "" and P["pv"] > 0:
 		var v := Vector2.ZERO
@@ -711,7 +715,7 @@ func _process(dt: float) -> void:
 		if v != Vector2.ZERO:
 			P["mov"] = true
 			P["anim"] += dt * 10.0
-			v = v.normalized() * 110.0 * dt
+			v = v.normalized() * (60.0 if P["def"] else 110.0) * dt
 			if _livre(P["x"] + v.x, P["y"]):
 				P["x"] += v.x
 			if _livre(P["x"], P["y"] + v.y):

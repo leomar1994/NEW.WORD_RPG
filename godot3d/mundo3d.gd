@@ -490,40 +490,91 @@ func _girar(no: Node3D, sk: Skeleton3D, i: int, eixo: Vector3, ang: float) -> vo
 	var gp: Quaternion = sk.get_bone_global_pose(p).basis.orthonormalized().get_rotation_quaternion()
 	sk.set_bone_pose_rotation(i, gp.inverse() * r * gp * rest_q)
 
-func _pose_proc(no: Node3D, tipo: String, fase: float, prog: float) -> void:
+# Valor suavizado por chave (evita poses "duras"): aproxima o valor atual do alvo.
+func _suave(no: Node3D, chave: String, alvo: float, k: float) -> float:
+	var st: Dictionary
+	if no.has_meta("st"):
+		st = no.get_meta("st")
+	else:
+		st = {}
+		no.set_meta("st", st)
+	var v: float = float(st.get(chave, alvo))
+	v = lerpf(v, alvo, 1.0 - exp(-k * get_process_delta_time()))
+	st[chave] = v
+	return v
+
+func _pose_proc(no: Node3D, tipo: String, fase: float, prog: float, anda: bool = false) -> void:
 	var sk: Skeleton3D = no.get_meta("skel")
 	var b: Dictionary = no.get_meta("ossos")
 	var X := Vector3.RIGHT
 	var Y := Vector3.UP
 	var t := Time.get_ticks_msec() / 1000.0
-	var andando := tipo == "andar"
+	var andando := anda or tipo == "andar"
 	var s := sin(fase) if andando else 0.0
-	_girar(no, sk, b["spine"], X, sin(t * 1.6) * 0.02 + (0.06 if andando else 0.0))
-	_girar(no, sk, b["leftupleg"], X, 0.7 * s)
-	_girar(no, sk, b["leftleg"], X, 0.9 * maxf(0.0, s))
-	_girar(no, sk, b["rightupleg"], X, -0.7 * s)
-	_girar(no, sk, b["rightleg"], X, 0.9 * maxf(0.0, -s))
+	var c := cos(fase) if andando else 0.0
+	var resp := sin(t * 1.8)
+	# pernas e tronco
+	_girar(no, sk, b["hips"], Y, _suave(no, "hq", 0.12 * s if andando else 0.0, 12.0))
+	_girar(no, sk, b["leftupleg"], X, _suave(no, "lu", 0.75 * s, 16.0))
+	_girar(no, sk, b["leftleg"], X, _suave(no, "ll", 0.95 * maxf(0.0, -c * 0.5 + 0.5 * s) if andando else 0.0, 16.0))
+	_girar(no, sk, b["rightupleg"], X, _suave(no, "ru", -0.75 * s, 16.0))
+	_girar(no, sk, b["rightleg"], X, _suave(no, "rl", 0.95 * maxf(0.0, c * 0.5 - 0.5 * s) if andando else 0.0, 16.0))
+	var incl := 0.10 if andando else 0.0
+	var tw := 0.0
+	var braco_d := 0.0
+	var antebr_d := -0.15
+	var braco_e := 0.0
+	var antebr_e := -0.2
+	var k_braco := 14.0
 	if tipo == "atacar":
-		var e := smoothstep(0.0, 1.0, prog)
-		_girar(no, sk, b["spine1"], Y, lerpf(-0.45, 0.45, e))
-		_girar(no, sk, b["rightarm"], X, lerpf(-2.6, -0.15, e))
-		_girar(no, sk, b["rightforearm"], X, lerpf(-0.2, -0.5, e))
-		_girar(no, sk, b["leftarm"], X, -0.45)
-		_girar(no, sk, b["leftforearm"], X, -0.5)
+		# 0-0.3 preparar (braço para trás), 0.3-0.6 golpe rápido, 0.6-1 voltar
+		if prog < 0.3:
+			var e := smoothstep(0.0, 0.3, prog)
+			braco_d = lerpf(-0.6, -2.9, e)
+			antebr_d = lerpf(-0.3, -0.9, e)
+			tw = lerpf(0.0, -0.6, e)
+			incl = -0.05
+		elif prog < 0.6:
+			var e2 := smoothstep(0.3, 0.6, prog)
+			braco_d = lerpf(-2.9, -0.2, e2)
+			antebr_d = lerpf(-0.9, -0.1, e2)
+			tw = lerpf(-0.6, 0.75, e2)
+			incl = lerpf(-0.05, 0.3, e2)
+		else:
+			var e3 := smoothstep(0.6, 1.0, prog)
+			braco_d = lerpf(-0.2, -0.6, e3)
+			antebr_d = lerpf(-0.1, -0.3, e3)
+			tw = lerpf(0.75, 0.0, e3)
+			incl = lerpf(0.3, 0.08, e3)
+		braco_e = -0.5
+		antebr_e = -0.6
+		k_braco = 34.0
 	elif tipo == "defender":
-		_girar(no, sk, b["leftarm"], X, -1.3)
-		_girar(no, sk, b["leftforearm"], X, -1.1)
-		_girar(no, sk, b["rightarm"], X, -0.2)
+		# escudo (braço esquerdo) levantado na frente do corpo, espada recolhida
+		braco_e = -1.35
+		antebr_e = -1.5
+		braco_d = -0.5
+		antebr_d = -0.7
+		incl = -0.12
+		tw = 0.2
+		k_braco = 18.0
 	else:
-		_girar(no, sk, b["spine1"], Y, 0.0)
-		_girar(no, sk, b["leftarm"], X, -0.3 * s)
-		_girar(no, sk, b["leftforearm"], X, -0.15)
-		_girar(no, sk, b["rightarm"], X, 0.3 * s)
-		_girar(no, sk, b["rightforearm"], X, -0.1)
+		braco_e = -0.5 * s * 0.8 + 0.05 * resp
+		antebr_e = -0.2
+		braco_d = 0.5 * s * 0.8 - 0.05 * resp
+		antebr_d = -0.15 - 0.05 * maxf(0.0, s)
+	_girar(no, sk, b["spine"], X, _suave(no, "sp", incl + 0.02 * resp, 14.0))
+	_girar(no, sk, b["spine1"], Y, _suave(no, "s1", tw + (-0.18 * s if andando and tipo != "atacar" else 0.0), 18.0 if tipo == "atacar" else 12.0))
+	_girar(no, sk, b["spine2"], Y, _suave(no, "s2", tw * 0.5, 18.0))
+	_girar(no, sk, b["rightarm"], X, _suave(no, "ra", braco_d, k_braco))
+	_girar(no, sk, b["rightforearm"], X, _suave(no, "rf", antebr_d, k_braco))
+	_girar(no, sk, b["leftarm"], X, _suave(no, "la", braco_e, k_braco))
+	_girar(no, sk, b["leftforearm"], X, _suave(no, "lf", antebr_e, k_braco))
+	_girar(no, sk, b["head"], Y, _suave(no, "hd", -tw * 0.4, 10.0))
 
-func _anim_glb(no: Node3D, tipo: String, fase: float = 0.0, prog: float = 0.0) -> void:
+func _anim_glb(no: Node3D, tipo: String, fase: float = 0.0, prog: float = 0.0, anda: bool = false) -> void:
 	if no.has_meta("skel"):
-		_pose_proc(no, tipo, fase, prog)
+		_pose_proc(no, tipo, fase, prog, anda)
 		return
 	if not no.has_meta("ap"):
 		return
@@ -754,17 +805,18 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 	var sw := sin(an) * 0.75 if mov else 0.0
 	var respira := sin(Time.get_ticks_msec() / 400.0) * 0.03
 	if heroi.has_meta("glb"):
-		_anim_glb(heroi, "atacar" if atq > 0.0 else ("andar" if mov else "idle"), an, 1.0 - atq / 0.25)
-		heroi.position.y = absf(sin(an)) * 0.07 if mov else respira * 0.5
+		var def: bool = P["def"]
+		_anim_glb(heroi, "atacar" if atq > 0.0 else ("defender" if def else ("andar" if mov else "idle")), an, 1.0 - atq / 0.4, mov)
+		heroi.position.y = absf(sin(an)) * 0.06 if mov else respira * 0.5
 		_overlay(heroi, float(P["dano_t"]) > 0.0)
 		return
 	(heroi.get_node("pE") as Node3D).rotation.x = sw
 	(heroi.get_node("pD") as Node3D).rotation.x = -sw
-	(heroi.get_node("bE") as Node3D).rotation.x = -sw * 0.8
+	(heroi.get_node("bE") as Node3D).rotation.x = -1.4 if P["def"] else -sw * 0.8
 	var bd: Node3D = heroi.get_node("bD")
 	if atq > 0.0:
-		var fr := 1.0 - atq / 0.25
-		bd.rotation.x = lerpf(-2.6, 0.5, fr)
+		var fr := 1.0 - atq / 0.4
+		bd.rotation.x = lerpf(-2.6, 0.5, smoothstep(0.2, 0.7, fr))
 	else:
 		bd.rotation.x = sw * 0.8 - 0.35 + respira
 	heroi.position.y = absf(sin(an)) * 0.07 if mov else respira * 0.5
