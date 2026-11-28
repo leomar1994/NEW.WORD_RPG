@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reinos de Pixel · RPG de ação com D&amp;D, IA narradora e mundo em expansão</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d0b14;color:#eee;font:14px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center}
+#wrap{position:relative;width:min(100vw,960px)}canvas{width:100%;display:block;image-rendering:pixelated;background:#000;border:2px solid #3a2f55}
+#hud{position:absolute;left:8px;top:8px;font-size:12px;pointer-events:none;text-shadow:1px 1px 0 #000}
+.bar{width:180px;height:12px;background:#2a2233;border:1px solid #000;margin:2px 0;position:relative}.bar i{display:block;height:100%}.bar span{position:absolute;left:4px;top:-2px;font-size:10px}
+#log{position:absolute;left:8px;bottom:8px;width:60%;max-height:34%;overflow:hidden;font-size:12px;pointer-events:none;text-shadow:1px 1px 0 #000}
+#quest{position:absolute;right:8px;top:8px;width:230px;font-size:12px;background:#000a;padding:6px;border:1px solid #3a2f55}
+#dlg{position:absolute;left:8%;right:8%;bottom:10px;background:#120e1de6;border:2px solid #c9a24a;padding:10px;display:none;max-height:70%;overflow:auto}
+button,select,input{font:inherit}
+#dlg button,.tela button{background:#3a2f55;color:#fff;border:1px solid #c9a24a;padding:6px 10px;margin:4px 4px 0 0;cursor:pointer}
+.tela{position:absolute;inset:0;background:#0d0b14f5;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:14px;overflow:auto}
+.tela h1{color:#c9a24a;margin:0 0 6px}.cls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.cls button{width:210px;text-align:left}
+.tela input,.tela select{background:#1c1630;color:#fff;border:1px solid #c9a24a;padding:5px;margin:2px}
+.tela small,.dica{color:#aaa}#ajuda{font-size:12px;color:#aaa;margin:6px;text-align:center}
+</style></head><body>
+<div id="wrap"><canvas id="c" width="960" height="600"></canvas>
+<div id="hud"></div><div id="quest"></div><div id="log"></div><div id="dlg"></div>
+<div class="tela" id="tela"></div></div>
+<div id="ajuda">WASD/setas mover · <b>Q</b> atacar · <b>F</b> habilidade · <b>Z X C</b> poções · <b>E</b> falar · <b>M</b> mapa · fogueira e templo curam</div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),cv=$("c"),g=cv.getContext("2d"),W=960,H=600,T=32;
+const R=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),d=(n,l)=>{let s=0;for(let i=0;i<n;i++)s+=R(1,l);return s},mod=v=>Math.floor((v-10)/2);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const sorte=a=>a[Math.floor(Math.random()*a.length)];
+// ============ REDE (a mesma do RPG: PeerJS em estrela + BroadcastChannel local) ============
+const Rede = (() => {
+  const canais = {}, prefixo = "reinospx-", ALFA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const OPCOES_PEER = { config: { iceServers: [
+    { urls: "stun:stun.l.google.com:19302" }, { urls: "stun:global.stun.twilio.com:3478" },
+    { urls: ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443", "turn:openrelay.metered.ca:443?transport=tcp"], username: "openrelayproject", credential: "openrelayproject" }] } };   // TURN grátis de reserva para redes que bloqueiam conexão direta
+  const explicar = e => {
+    const t = e?.type || "";
+    if (t === "peer-unavailable") return "Sala não encontrada. Confira o código e veja se o anfitrião continua com a aba aberta e a sala criada.";
+    if (["network", "server-error", "socket-error", "socket-closed"].includes(t)) return "Não consegui falar com o servidor de salas (PeerJS). Tente de novo em instantes.";
+    if (t === "browser-incompatible") return "Este navegador não suporta conexão em tempo real. Use Chrome ou Edge atualizado.";
+    if (t === "webrtc") return "A conexão direta falhou. A rede de um dos dois pode estar bloqueando; tente trocar de rede (Wi-Fi ou 4G).";
+    return e?.message || t || "erro desconhecido";
+  };
+  const est = { online: false, sinal: true, mestre: false, mestreSala: false, anfitriao: false, codigo: "", peer: null, conexoes: new Map(), upstream: null, total: 1, aoMudar: () => {} };
+  const entregar = (nome, d) => { const c = canais[nome]; if (!c) return; if (typeof c.onmessage === "function") c.onmessage({ data: d }); c.ouvintes.forEach(f => f({ data: d })); };
+  const canal = nome => {
+    const bc = new BroadcastChannel(nome), c = { onmessage: null, ouvintes: [], addEventListener: (t, f) => { if (t === "message") c.ouvintes.push(f); }, postMessage: d => (est.online ? enviar(nome, d) : bc.postMessage(d)) };
+    bc.onmessage = ev => { if (!est.online) entregar(nome, ev.data); };
+    return (canais[nome] = c);
+  };
+  const lan = (msg, exceto) => est.conexoes.forEach((info, conn) => { if (conn !== exceto && conn.open) { try { conn.send(msg); } catch (e) {} } });
+  const total = () => { est.total = est.conexoes.size + 1; est.aoMudar(); lan({ c: "_ctl", d: { tipo: "total", n: est.total, mestre: est.mestre } }); };
+  function enviar(nome, d) {
+    if (est.anfitriao) lan({ c: nome, d });
+    else if (est.upstream?.open) { try { est.upstream.send({ c: nome, d }); } catch (e) {} }
+  }
+  function receber(msg, de) {                                  // de = conexão de origem (só no anfitrião)
+    if (!msg || typeof msg.c !== "string") return;
+    if (msg.c === "_ctl") { if (msg.d?.tipo === "total") { est.total = Number(msg.d.n) || est.total; est.mestreSala = !!msg.d.mestre; est.aoMudar(); } return; }
+    if (!canais[msg.c]) return;
+    if (de) {
+      const info = est.conexoes.get(de);
+      if (msg.c === "px" && msg.d?.t === "p" && msg.d.id && info) info.ids.add(msg.d.id);
+      lan(msg, de);
+    }
+    entregar(msg.c, msg.d);
+  }
+  const carregarPeer = () => window.Peer ? Promise.resolve() : new Promise((ok, erro) => {
+    const urls = ["https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js", "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js", "https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"];
+    let i = 0; const tenta = () => {
+      if (i >= urls.length) return erro(new Error("Não consegui carregar o PeerJS. Verifique a internet."));
+      const sc = document.createElement("script"); sc.src = urls[i++]; sc.onload = ok; sc.onerror = () => { sc.remove(); tenta(); }; document.head.append(sc);
+    }; tenta();
+  });
+  const novoCodigo = () => Array.from({ length: 6 }, () => ALFA[Math.floor(Math.random() * ALFA.length)]).join("");
+  const espera = (peer, ms) => new Promise((ok, erro) => { const t = setTimeout(() => erro(new Error("Tempo esgotado ao conectar.")), ms); peer.on("open", () => { clearTimeout(t); ok(); }); peer.on("error", e => { clearTimeout(t); erro(e); }); });
+  function sair() {
+    est.online = false; est.anfitriao = false; est.codigo = ""; est.total = 1; est.mestreSala = false;
+    try { est.peer?.destroy(); } catch (e) {}
+    est.peer = null; est.upstream = null; est.conexoes.clear(); est.aoMudar();
+  }
+  async function criar() {
+    await carregarPeer(); sair();
+    for (let t = 0; t < 4; t++) {
+      const codigo = novoCodigo(), peer = new window.Peer(prefixo + codigo, OPCOES_PEER);
+      try { await espera(peer, 20000); } catch (e) { try { peer.destroy(); } catch (x) {} if (e?.type === "unavailable-id") continue; throw new Error(explicar(e)); }
+      est.peer = peer; est.codigo = codigo; est.anfitriao = true; est.online = true;
+      peer.on("connection", conn => {
+        const info = { ids: new Set() };
+        conn.on("open", () => { est.conexoes.set(conn, info); total(); });
+        conn.on("data", d => receber(d, conn));
+        const fim = () => { if (!est.conexoes.has(conn)) return; const ids = [...est.conexoes.get(conn).ids]; est.conexoes.delete(conn); ids.forEach(id => receber({ c: "px", d: { t: "saiu", id } }, null) || lan({ c: "px", d: { t: "saiu", id } })); total(); };
+        conn.on("close", fim); conn.on("error", fim);
+      });
+      peer.on("error", e => console.warn("PeerJS:", e));
+      // o servidor de salas derruba o anfitrião quando fica ocioso ou a aba dorme: reconecta sozinho para a sala continuar visível
+      const religar = () => { est.sinal = false; est.aoMudar(); try { if (!peer.destroyed) peer.reconnect(); } catch (e) {} };
+      peer.on("disconnected", religar); peer.on("open", () => { est.sinal = true; est.aoMudar(); });
+      const vigia = setInterval(() => { if (peer.destroyed || est.peer !== peer) clearInterval(vigia); else if (peer.disconnected) religar(); }, 15000);
+      est.aoMudar(); return codigo;
+    }
+    throw new Error("Não consegui reservar um código de sala. Tente de novo.");
+  }
+  async function entrar(codigo) {
+    codigo = String(codigo || "").trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(codigo)) throw new Error("O código tem 6 letras/números.");
+    await carregarPeer(); sair();
+    const peer = new window.Peer(undefined, OPCOES_PEER); await espera(peer, 20000);
+    const conn = peer.connect(prefixo + codigo, { reliable: true });
+    await new Promise((ok, erro) => {
+      const t = setTimeout(() => erro(new Error("Não consegui conectar à sala. O anfitrião pode ter fechado a aba, ou a rede de um dos dois bloqueia a conexão direta.")), 25000);
+      conn.on("open", () => { clearTimeout(t); ok(); }); conn.on("error", e => { clearTimeout(t); erro(e); });
+      peer.on("error", e => { clearTimeout(t); erro(new Error(explicar(e))); });
+    });
+    est.peer = peer; est.upstream = conn; est.codigo = codigo; est.anfitriao = false; est.online = true;
+    conn.on("data", d => receber(d, null));
+    conn.on("close", () => { const q = est.codigo; sair(); est.aoMudar(q + ":caiu"); });
+    est.aoMudar(); return codigo;
+  }
+  return { canal, criar, entrar, sair, estado: est, definirMestre: v => { est.mestre = !!v; if (est.anfitriao) total(); } };
+})();
+
+// ============ DADOS ============
+const MW=170,MH=130,VX=85,VY=65,R_INI=30,R_REG=24;
+const SLOTS=[[0,-44],[44,0],[0,44],[-44,0],[31,-31],[31,31],[-31,31],[-31,-31]];            // N L S O NL SL SO NO
+const CLASSES={
+ Guerreiro:{cor:"#c0392b",pv:10,atr:{for:15,des:12,con:14,int:8,sab:10,car:10},arma:"Espada longa 1d8",dado:8,mira:"for",alc:1.7,ca:16,f:{nome:"Golpe Poderoso",txt:"+1 dado de dano, recarga 5s",cd:5}},
+ Mago:{cor:"#6c5ce7",pv:6,atr:{for:8,des:14,con:12,int:15,sab:12,car:10},arma:"Raio de Fogo 1d10 (truque)",dado:10,mira:"int",alc:6,ca:12,proj:true,f:{nome:"Bola de Fogo",txt:"3d6 em área, gasta 1 espaço de magia",cd:2,slot:1}},
+ Ladino:{cor:"#27ae60",pv:8,atr:{for:10,des:15,con:12,int:12,sab:10,car:13},arma:"Adaga 1d6 + furtivo",dado:6,mira:"des",alc:1.6,ca:14,f:{nome:"Ataque Furtivo",txt:"+3d6 de dano, recarga 6s",cd:6}},
+ Clérigo:{cor:"#f1c40f",pv:8,atr:{for:14,des:10,con:13,int:10,sab:15,car:12},arma:"Maça 1d6+FOR",dado:6,mira:"for",alc:1.7,ca:17,f:{nome:"Palavra de Cura",txt:"cura 1d8+SAB (em você), gasta 1 espaço",cd:1,slot:1}}};
+const MON={
+ goblin:{n:"Goblin",hp:7,ca:15,atq:4,dano:[1,6,2],xp:25,cor:"#6ab04c",v:2.2,ouro:[1,6]},lobo:{n:"Lobo",hp:11,ca:13,atq:4,dano:[2,4,2],xp:30,cor:"#95a5a6",v:3,ouro:[0,2]},
+ esqueleto:{n:"Esqueleto",hp:13,ca:13,atq:4,dano:[1,6,2],xp:40,cor:"#ecf0f1",v:2,ouro:[2,8]},orc:{n:"Orc",hp:15,ca:13,atq:5,dano:[1,12,3],xp:60,cor:"#3d8b37",v:2.2,ouro:[4,12]},
+ escorpiao:{n:"Escorpião Gigante",hp:20,ca:14,atq:5,dano:[1,8,2],xp:70,cor:"#d35400",v:2.4,ouro:[3,10]},mumia:{n:"Múmia",hp:58,ca:11,atq:5,dano:[2,6,3],xp:200,cor:"#c9b37a",v:1.6,ouro:[10,30],g:1.4},
+ lobo_gelo:{n:"Lobo do Gelo",hp:22,ca:13,atq:5,dano:[2,4,2],xp:75,cor:"#aee6ff",v:3,ouro:[2,8]},yeti:{n:"Yeti",hp:51,ca:12,atq:7,dano:[1,6,4],xp:250,cor:"#dfe6e9",v:2,ouro:[10,30],g:1.5},
+ lagarto:{n:"Lagarto-Pântano",hp:19,ca:12,atq:4,dano:[1,6,2],xp:60,cor:"#4b7f52",v:2.2,ouro:[2,8]},tronco:{n:"Tronco Vivo",hp:59,ca:12,atq:6,dano:[2,6,4],xp:220,cor:"#6e4b2a",v:1.6,ouro:[8,25],g:1.5},
+ aranha:{n:"Aranha Gigante",hp:26,ca:14,atq:5,dano:[1,8,3],xp:90,cor:"#2d1f3d",v:2.6,ouro:[3,12]},ogro:{n:"Ogro",hp:59,ca:11,atq:6,dano:[2,8,4],xp:140,cor:"#b8860b",v:1.7,ouro:[10,30],g:1.5},
+ espectro:{n:"Espectro",hp:22,ca:12,atq:6,dano:[2,6,3],xp:150,cor:"#a29bfe",v:2.4,ouro:[5,15]},golem:{n:"Golem de Pedra",hp:93,ca:17,atq:8,dano:[3,8,4],xp:450,cor:"#7f8c8d",v:1.4,ouro:[25,60],g:1.7},
+ elemental:{n:"Elemental de Fogo",hp:90,ca:15,atq:7,dano:[3,6,4],xp:400,cor:"#e74c3c",v:2,ouro:[20,50],g:1.6},troll:{n:"Troll",hp:84,ca:15,atq:7,dano:[2,6,4],xp:300,cor:"#16a085",v:2,ouro:[20,50],g:1.5}};
+const POOL={vale:["goblin","lobo","esqueleto","orc"],deserto:["escorpiao","mumia","esqueleto"],neve:["lobo_gelo","yeti","orc"],pantano:["lagarto","tronco","goblin"],sombria:["aranha","ogro","lobo"],ruinas:["espectro","golem","esqueleto"],vulcao:["elemental","troll","ogro"]};
+const BIOMAS={deserto:"Deserto",neve:"Terras Geladas",pantano:"Pântano",sombria:"Floresta Sombria",ruinas:"Ruínas Antigas",vulcao:"Terras Vulcânicas"};
+const NOMES={deserto:["Dunas de Ahmar","Sertão de Cobre","Mar de Areia Rubra"],neve:["Cumes de Vidro","Planície Branca","Geleira de Skald"],pantano:["Brejo das Névoas","Charco Podre","Lamaçal de Morwen"],sombria:["Mata dos Sussurros","Bosque Eterno","Selva de Ébano"],ruinas:["Ruínas de Aurelion","Cidade Esquecida","Templos Partidos"],vulcao:["Cinzal de Karth","Forja do Dragão","Vale de Brasas"]};
+const ORDEM_BIOMAS=["deserto","pantano","neve","sombria","ruinas","vulcao","deserto","neve"];
+const PAL={vale:["#4a8f3c","#2d5a27","#2f6bb5","#d9c58a","#a98b5a","#8c7f6a","#6b4c3a"],deserto:["#d8b46a","#a98b3c","#3a86b5","#ecd9a0","#b4915a","#8c7f6a","#6b4c3a"],neve:["#e8f1f5","#8fb3c4","#5a8fbf","#f4f9fb","#b9c4cc","#8c7f6a","#6b4c3a"],
+ pantano:["#4c6b3a","#2b4a2a","#3d5f4a","#8a8a52","#7a6a45","#8c7f6a","#6b4c3a"],sombria:["#2f5a3a","#14301f","#234a6a","#6b6a4a","#5a4a3a","#8c7f6a","#6b4c3a"],ruinas:["#8a8a7a","#5a6a5a","#3a6a8a","#b0a890","#9a9080","#8c7f6a","#6b4c3a"],vulcao:["#4a3a3a","#2a1f1f","#e2571e","#6a5a52","#7a4a3a","#8c7f6a","#6b4c3a"]};
+const XPN=[0,100,250,500,900,1400,2100,3000,4200,5600,99999];
+const IT={pocao:{n:"Poção de Cura",pr:25},grande:{n:"Poção de Cura Maior",pr:70},energia:{n:"Poção de Energia (espaços)",pr:40}};
+// ============ MUNDO (determinístico pela semente) ============
+let seed=1,regs=[],map=[],mons=[],mis=null,feitas=0;
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const casas=[[VX-7,VY-5,4,3,"Ferreiro"],[VX+4,VY-5,4,3,"Mercador"],[VX-7,VY+3,4,3,"Casa"],[VX+4,VY+3,4,3,"Sua casa"],[VX-2,VY-8,5,3,"Templo"],[VX-2,VY+5,5,3,"Guilda"]];
+function gerarMapa(sd){const rr=mulberry(sd),gw=Math.ceil(MW/6)+2,gh=Math.ceil(MH/6)+2,gs=[];for(let i=0;i<gw*gh;i++)gs.push(rr());
+ const noise=(x,y)=>{const X=x/6,Y=y/6,x0=Math.floor(X),y0=Math.floor(Y),fx=X-x0,fy=Y-y0,s=t=>t*t*(3-2*t),a=gs[y0*gw+x0],b=gs[y0*gw+x0+1],c=gs[(y0+1)*gw+x0],e=gs[(y0+1)*gw+x0+1];return a+(b-a)*s(fx)+(c-a)*s(fy)+(a-b-c+e)*s(fx)*s(fy)};
+ map=[];for(let y=0;y<MH;y++){map.push([]);for(let x=0;x<MW;x++){const n=noise(x,y),dist=Math.hypot(x-VX,y-VY);let t=0;
+  if(x<2||y<2||x>=MW-2||y>=MH-2)t=2;else if(n<.28)t=2;else if(n<.33)t=3;else if(n>.62)t=1;if(dist<12)t=dist<9?5:0;map[y].push(t)}}
+ const rua=(x0,y0,x1,y1)=>{const n=Math.ceil(Math.hypot(x1-x0,y1-y0));for(let i=0;i<=n;i++){const x=Math.round(x0+(x1-x0)*i/n),y=Math.round(y0+(y1-y0)*i/n);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const X=x+a,Y=y+b;if(X>1&&Y>1&&X<MW-2&&Y<MH-2&&map[Y][X]!==5&&map[Y][X]!==6)map[Y][X]=4}}};
+ SLOTS.forEach(([dx,dy])=>rua(VX,VY,VX+dx,VY+dy));
+ casas.forEach(([x,y,w,h])=>{for(let j=0;j<h;j++)for(let i=0;i<w;i++)map[y+j][x+i]=6})}
+function acessivel(x,y){if(Math.hypot(x-VX,y-VY)<R_INI)return true;for(const r of regs){const[dx,dy]=SLOTS[r.k];if(Math.hypot(x-(VX+dx),y-(VY+dy))<R_REG)return true}return false}
+function regiaoEm(x,y){for(const r of regs){const[dx,dy]=SLOTS[r.k];if(Math.hypot(x-(VX+dx),y-(VY+dy))<R_REG&&Math.hypot(x-VX,y-VY)>=R_INI-4)return r}return null}
+const biomaEm=(x,y)=>regiaoEm(x,y)?.bioma||"vale";
+const solido=(tx,ty)=>tx<0||ty<0||tx>=MW||ty>=MH||map[ty][tx]===1||map[ty][tx]===2||map[ty][tx]===6||!acessivel(tx,ty);
+function novoMon(id,x,y,missao){const m=MON[id];return{id,x,y,hx:x,hy:y,tx:x,ty:y,hp:m.hp,morto:0,cd:0,aggro:0,missao:missao?1:0}}
+function pontoLivre(cx,cy,r,rr){for(let i=0;i<400;i++){const a=rr()*6.283,dd=Math.sqrt(rr())*r,x=Math.round(cx+Math.cos(a)*dd),y=Math.round(cy+Math.sin(a)*dd);if(!solido(x,y)&&map[y][x]!==4&&Math.hypot(x-VX,y-VY)>14)return[x,y]}return null}
+function povoarInicial(){const rr=mulberry(seed+7);mons=[];let n=0,t=0;while(n<48&&t++<3000){const p=pontoLivre(VX,VY,R_INI-2,rr);if(!p)continue;const dist=Math.hypot(p[0]-VX,p[1]-VY);if(dist<16)continue;const pool=dist<24?POOL.vale.slice(0,2):POOL.vale;mons.push(novoMon(pool[Math.floor(rr()*pool.length)],p[0]*T+16,p[1]*T+16));n++}}
+function povoarRegiao(reg){const rr=mulberry(seed+31*(reg.k+1)),[dx,dy]=SLOTS[reg.k],pool=POOL[reg.bioma]||POOL.vale;for(let i=0;i<18;i++){const p=pontoLivre(VX+dx,VY+dy,R_REG-3,rr);if(!p)continue;mons.push(novoMon(pool[Math.floor(rr()*pool.length)],p[0]*T+16,p[1]*T+16))}}
+function spawnMissao(id,reg,qtd){const rr=Math.random,k=reg?.k,[dx,dy]=k!=null?SLOTS[k]:[0,-20];let c=0;for(let i=0;i<qtd+2;i++){const p=pontoLivre(VX+dx,VY+dy,R_REG-4,rr);if(!p)continue;mons.push(novoMon(id,p[0]*T+16,p[1]*T+16,true));c++}return c}
+
+// ============ ESTADO ============
+let P=null,proj=[],flo=[],regsLog=[],hora=.3,dialogo=null,mapaGrande=false,parado=true,nota=0,papel="solo",souAnf=true;
+const EU={id:Math.random().toString(36).slice(2,8)},outros=new Map(),keys={};let mundoPronto=false;
+const prof=()=>2+Math.floor((P.nivel-1)/4),caP=()=>CLASSES[P.cls].ca+(P.casa?1:0),slotsMax=()=>2+Math.floor(P.nivel/2);
+const seguro=()=>Math.hypot(P.x-VX*T,P.y-VY*T)<T*3||Math.hypot(P.x-VX*T-T*2,P.y-(VY-6)*T)<T*3.2;
+function log(t,c){regsLog.push({t,c:c||"#ddd",ts:performance.now()});if(regsLog.length>8)regsLog.shift()}
+function flutuar(x,y,t,c){flo.push({x,y,t,c,v:0})}
+// ============ REDE ============
+const canal=Rede.canal("px");
+function env(m){if(papel==="solo")return;m.de=EU.id;try{canal.postMessage(m)}catch(e){}}
+canal.onmessage=ev=>{try{recebe(ev.data||{})}catch(e){console.warn(e)}};
+function lerMundoSalvo(){try{return JSON.parse(localStorage.getItem("px-mundo")||"null")}catch(e){return null}}
+function salvarMundo(){if(papel==="cli")return;try{localStorage.setItem("px-mundo",JSON.stringify({seed,regs,mis,feitas}))}catch(e){}}
+function salvar(){try{localStorage.setItem("px-save",JSON.stringify(P))}catch(e){}}
+function pacoteMundo(extra){return{t:"mundo",seed,regs,mis:misPub(),feitas,mons:mons.map(m=>[m.id,m.hx|0,m.hy|0,m.missao]),...(extra||{})}}
+function aplicarMundo(m){seed=m.seed;gerarMapa(seed);regs=m.regs||[];feitas=m.feitas||0;mis=m.mis||null;
+ const velho=mons;mons=m.mons.map((a,i)=>{const o=velho[i];return o&&o.id===a[0]?o:novoMon(a[0],a[1],a[2],a[3])});mundoPronto=true}
+// ============ MISSÕES (a IA cria; o mundo cresce a cada missão cumprida) ============
+const misPub=()=>mis?{titulo:mis.titulo,fala:mis.fala,alvo:mis.alvo,qtd:mis.qtd,n:mis.n,xp:mis.xp,ouro:mis.ouro,regiao:mis.regiao,epilogo:mis.epilogo,nova:mis.nova,gerando:mis.gerando}:null;
+function lerIA(){try{return JSON.parse(localStorage.getItem("px_ia")||"null")}catch(e){return null}}
+const PROVS={gemini:{n:"Gemini (Google)",url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",modelo:"gemini-2.5-flash",abrir:"aistudio.google.com/apikey"},
+ groq:{n:"Groq",url:"https://api.groq.com/openai/v1/chat/completions",modelo:"llama-3.3-70b-versatile",abrir:"console.groq.com/keys"},
+ openrouter:{n:"OpenRouter (modelos grátis)",url:"https://openrouter.ai/api/v1/chat/completions",modelo:"openrouter/free",abrir:"openrouter.ai/keys"},
+ anthropic:{n:"Claude Haiku (pago)",url:"https://api.anthropic.com/v1/messages",modelo:"claude-haiku-5-5",abrir:"platform.claude.com/settings/keys"}};
+async function chamarIA(sistema,usuario){const c=lerIA();if(!c?.key)throw new Error("sem chave");const p=PROVS[c.prov]||PROVS.gemini,ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),30000);
+ try{let r,j;
+  if(c.prov==="anthropic"){r=await fetch(p.url,{method:"POST",signal:ctl.signal,headers:{"Content-Type":"application/json","x-api-key":c.key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:p.modelo,max_tokens:900,system:sistema,messages:[{role:"user",content:usuario}]})});
+   j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);return j.content?.[0]?.text||""}
+  r=await fetch(p.url,{method:"POST",signal:ctl.signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+c.key},body:JSON.stringify({model:p.modelo,temperature:.95,messages:[{role:"system",content:sistema},{role:"user",content:usuario}]})});
+  j=await r.json();if(!r.ok)throw new Error(j.error?.message||j[0]?.error?.message||r.status);return j.choices?.[0]?.message?.content||""}finally{clearTimeout(to)}}
+function extrairJson(t){const a=String(t||"").indexOf("{"),b=String(t||"").lastIndexOf("}");if(a<0||b<=a)return null;try{return JSON.parse(t.slice(a,b+1))}catch(e){return null}}
+function regsNomes(){return["Vale Inicial",...regs.map(r=>r.nome)]}
+function monstrosDisponiveis(){const s=new Set(POOL.vale);regs.forEach(r=>(POOL[r.bioma]||[]).forEach(i=>s.add(i)));return[...s]}
+function slotLivre(){for(let k=0;k<8;k++)if(!regs.some(r=>r.k===k))return k;return -1}
+function validarMissao(j,nivel){if(!j||typeof j!=="object")return null;const disp=monstrosDisponiveis();let alvo=String(j.alvo||"").toLowerCase().trim();if(!MON[alvo]){alvo=Object.keys(MON).find(k=>MON[k].n.toLowerCase()===alvo)||"";}if(!disp.includes(alvo))alvo=sorte(disp);
+ const qtd=clamp(parseInt(j.qtd)||4,2,8),dif=MON[alvo].xp;let reg=regsNomes().find(n=>n.toLowerCase()===String(j.regiao_alvo||"").toLowerCase())||sorte(regsNomes());
+ let nova=null;if(slotLivre()>=0){const b=Object.keys(BIOMAS).includes(j.nova_regiao?.bioma)?j.nova_regiao.bioma:ORDEM_BIOMAS[regs.length%ORDEM_BIOMAS.length];
+  nova={bioma:b,nome:String(j.nova_regiao?.nome||sorte(NOMES[b])).slice(0,40),desc:String(j.nova_regiao?.descricao||"").slice(0,220)}}
+ return{titulo:String(j.titulo||"Missão da Guilda").slice(0,60),fala:String(j.fala_npc||"Precisamos de você.").slice(0,420),epilogo:String(j.epilogo||"A Guilda agradece.").slice(0,300),alvo,qtd,n:0,xp:Math.round(qtd*dif*.8+60),ouro:Math.round(qtd*(MON[alvo].ouro[1]+3)),regiao:reg,nova,gerando:false}}
+function missaoLocal(){const disp=monstrosDisponiveis(),alvo=feitas===0?"goblin":sorte(disp),qtd=feitas===0?4:R(3,6),n=MON[alvo].n;
+ const falas=[`Os ${n}s estão incomodando a região. Elimine ${qtd} deles, viajante.`,`Preciso de alguém corajoso: ${qtd} ${n}s ameaçam nossas rotas.`,`A Guilda paga bem por ${qtd} ${n}s derrotados. Aceita?`];
+ const b=ORDEM_BIOMAS[regs.length%ORDEM_BIOMAS.length];return validarMissao({titulo:"Caçada: "+n,fala_npc:sorte(falas),alvo,qtd,regiao_alvo:sorte(regsNomes()),epilogo:"Bom trabalho! O caminho para novas terras se abriu.",nova_regiao:{bioma:b,nome:sorte(NOMES[b]),descricao:""}})}
+let gerandoMis=false;
+async function gerarMissao(){if(papel==="cli"||gerandoMis)return;gerandoMis=true;mis={titulo:"A Guilda prepara uma missão…",fala:"",alvo:"goblin",qtd:1,n:0,xp:0,ouro:0,regiao:"",gerando:true};env({t:"snapmis",mis:misPub()});
+ let nova=null;const niv=Math.round([P.nivel,...[...outros.values()].map(o=>o.nivel||1)].reduce((a,b)=>a+b,0)/(1+outros.size));
+ if(lerIA()?.key){try{const livres=slotLivre()>=0,bioOrd=ORDEM_BIOMAS[regs.length%ORDEM_BIOMAS.length];
+  const sis="Você é o narrador de um RPG de fantasia medieval em pixel art (regras D&D 5e) em português do Brasil. Responda APENAS com um objeto JSON válido, sem texto fora dele.";
+  const us=`Crie a PRÓXIMA missão de caça da Guilda da vila para um grupo de nível médio ${niv}.\nRegiões já abertas: ${regsNomes().join(", ")}.\nMonstros que existem (use exatamente um destes ids em "alvo"): ${monstrosDisponiveis().map(i=>i+" ("+MON[i].n+")").join(", ")}.\nMissões já feitas: ${feitas}. Seja criativo e evite repetir o tema de antes: ${mis?.titulo&&!mis.gerando?mis.titulo:"nenhuma"}.\nFormato: {"titulo":"curto","fala_npc":"a Capitã Vera fala ao grupo em 2 ou 3 frases, com um mistério ou motivo","alvo":"id","qtd":3 a 7,"regiao_alvo":"uma das regiões abertas","epilogo":"2 frases narrando o desfecho quando cumprirem"${livres?`,"nova_regiao":{"nome":"nome inventado de uma terra ainda desconhecida que a missão revelará","bioma":"um de: deserto, neve, pantano, sombria, ruinas, vulcao (sugestão: ${bioOrd})","descricao":"2 frases descrevendo a paisagem e um perigo"}`:""}}`;
+  nova=validarMissao(extrairJson(await chamarIA(sis,us)),niv)}catch(e){console.warn("IA:",e);log("⚠ A IA não respondeu; missão criada pelo jogo.","#e67e22")}}
+ mis=nova||missaoLocal();gerandoMis=false;spawnMissao(mis.alvo,regs.find(r=>r.nome===mis.regiao),mis.qtd);salvarMundo();env(pacoteMundo());env({t:"log",txt:`📜 Nova missão da Guilda: ${mis.titulo}`,cor:"#f1c40f"});log(`📜 Nova missão da Guilda: ${mis.titulo}`,"#f1c40f");}
+function concluirMissao(){if(!mis||mis.gerando)return;const m=mis,nm=outros.size+1,bonus=1+.1*(nm-1);env({t:"misok",titulo:m.titulo,xp:m.xp,ouro:m.ouro,epilogo:m.epilogo,bonus});ganharRecompensa(m.titulo,m.xp,m.ouro,m.epilogo,bonus);
+ mons.forEach(x=>{x.missao=0});feitas++;mis=null;
+ if(m.nova&&slotLivre()>=0){const reg={k:slotLivre(),nome:m.nova.nome,bioma:m.nova.bioma,desc:m.nova.desc};regs.push(reg);povoarRegiao(reg);const msg=`🗺 O mundo se expande: ${reg.nome} (${BIOMAS[reg.bioma]}) foi revelada! ${reg.desc}`;log(msg,"#74b9ff");env({t:"log",txt:msg,cor:"#74b9ff"})}
+ salvarMundo();env(pacoteMundo());setTimeout(gerarMissao,1200)}
+function ganharRecompensa(t,xp,ouro,epi,bonus){const x=Math.round(xp*(bonus||1));P.xp+=x;P.ouro+=ouro;log(`📜 Missão cumprida: ${t} (+${x} XP, +${ouro} 🪙)${bonus>1?" bônus de grupo!":""}`,"#f1c40f");if(epi)log("“"+epi+"”","#c9a24a");subirNivel();salvar()}
+function subirNivel(){while(P.nivel<10&&P.xp>=XPN[P.nivel]){P.nivel++;const gg=Math.max(1,R(1,CLASSES[P.cls].pv)+mod(P.a.con));P.pvmax+=gg;P.pv=P.pvmax;P.slots=slotsMax();log(`⭐ Nível ${P.nivel}! PV máx +${gg}, proficiência +${prof()}`,"#f1c40f");flutuar(P.x,P.y-30,"NÍVEL "+P.nivel,"#f1c40f")}}
+// ============ COMBATE ============
+const livre=(x,y)=>{const r=9;return!(solido(Math.floor((x-r)/T),Math.floor((y-r)/T))||solido(Math.floor((x+r)/T),Math.floor((y-r)/T))||solido(Math.floor((x-r)/T),Math.floor((y+r)/T))||solido(Math.floor((x+r)/T),Math.floor((y+r)/T)))};
+function maisPerto(r){let b=null,bd=r*T,bi=-1;mons.forEach((m,i)=>{if(m.morto)return;const dd=Math.hypot(m.x-P.x,m.y-P.y);if(dd<bd){bd=dd;b=m;bi=i}});return b?{m:b,i:bi}:null}
+function enviarHit(i,dm,crit){if(papel==="cli")env({t:"hit",i,dm,crit});else aplicarHit(i,dm,crit,EU.id)}
+function atacar(alvo,esp){const c=CLASSES[P.cls],m=alvo.m,M=MON[m.id],dado=R(1,20),bonus=prof()+mod(P.a[c.mira]),tot=dado+bonus,crit=dado===20,ok=crit||(dado!==1&&tot>=M.ca);
+ if(!ok){flutuar(m.x,m.y-20,"Errou ("+tot+" vs CA "+M.ca+")","#aaa");log(`🎲 ${dado}+${bonus}=${tot} vs CA ${M.ca} — erro`,"#999");enviarHit(alvo.i,0,false);return}
+ let dm=d(crit?2:1,c.dado)+(c.mira==="int"?0:mod(P.a[c.mira]));if(esp==="poder")dm+=d(1,c.dado);if(P.cls==="Ladino"){if(esp==="furtivo")dm+=d(3,6);else if(!m.aggro)dm+=d(1,6)}
+ dm=Math.max(1,dm);flutuar(m.x,m.y-20,"-"+dm,crit?"#f1c40f":"#ff6b6b");log(`🎲 ${dado}+${bonus}=${tot} vs CA ${M.ca} — ${crit?"CRÍTICO! ":""}${dm} de dano`,crit?"#f1c40f":"#fff");enviarHit(alvo.i,dm,crit)}
+function aplicarHit(i,dm,crit,por){const m=mons[i];if(!m||m.morto)return;m.aggro=1;if(dm<=0)return;m.hp-=dm;if(por!==EU.id)flutuar(m.x,m.y-20,"-"+dm,crit?"#f1c40f":"#ff6b6b");env({t:"flo",x:m.x|0,y:m.y-20|0,txt:"-"+dm,cor:crit?"#f1c40f":"#ff6b6b",por});
+ if(m.hp<=0){m.morto=performance.now()+30000;const M=MON[m.id],o=R(M.ouro[0],M.ouro[1]);if(mis&&!mis.gerando&&mis.alvo===m.id&&mis.n<mis.qtd){mis.n++}
+  const nm=outros.size+1,bonus=1+.1*(nm-1);env({t:"kill",i,xp:M.xp,ouro:o,por,bonus,nome:M.n});aoMatar(M,o,por===EU.id,bonus);if(mis&&mis.n>=mis.qtd&&!mis.gerando)concluirMissao()}}
+function aoMatar(M,o,fui,bonus){const x=Math.round(M.xp*bonus);P.xp+=x;if(fui)P.ouro+=o;log(`☠ ${M.n} derrotado: +${x} XP${fui?`, +${o} 🪙`:""}${bonus>1?" (bônus de grupo)":""}`,"#7bed9f");subirNivel();salvar()}
+function usarQ(){if(parado||P.cdA>0||P.pv<=0)return;const c=CLASSES[P.cls],a=maisPerto(c.alc+.4);if(!a)return;P.cdA=.6;P.face=a.m.x>P.x?1:-1;if(c.proj)proj.push({x:P.x,y:P.y,m:a.m,t:0});atacar(a)}
+function usarF(){if(parado||P.cdF>0||P.pv<=0)return;const c=CLASSES[P.cls],f=c.f;if(f.slot&&P.slots<f.slot){log("Sem espaços de magia! Descanse na fogueira ou use a Poção de Energia (C).","#e74c3c");return}
+ if(P.cls==="Clérigo"){P.slots--;P.cdF=f.cd;const h=d(1,8)+mod(P.a.sab);P.pv=Math.min(P.pvmax,P.pv+h);flutuar(P.x,P.y-20,"+"+h,"#2ecc71");log(`✨ Palavra de Cura: +${h} PV`,"#2ecc71");return}
+ if(P.cls==="Mago"){const a=maisPerto(7);if(!a)return;P.slots--;P.cdF=f.cd;log("🔥 Bola de Fogo!","#e67e22");const dc=8+prof()+mod(P.a.int);mons.forEach((o,i)=>{if(o.morto||Math.hypot(o.x-a.m.x,o.y-a.m.y)>T*2.5)return;let dm=d(3,6);if(R(1,20)<dc-1)dm=Math.floor(dm/2);flutuar(o.x,o.y-20,"-"+dm,"#e67e22");enviarHit(i,dm,false)});proj.push({x:P.x,y:P.y,m:a.m,t:0,fogo:1});return}
+ const a=maisPerto(c.alc+.4);if(!a)return;P.cdF=f.cd;P.face=a.m.x>P.x?1:-1;atacar(a,P.cls==="Guerreiro"?"poder":"furtivo")}
+function pocao(k){if(parado||P.pv<=0)return;const ch={z:"pocao",x:"grande",c:"energia"}[k];if(!P.inv[ch]){log(`Você não tem ${IT[ch].n}.`,"#e74c3c");return}P.inv[ch]--;
+ if(ch==="energia"){P.slots=slotsMax();log("🧪 Espaços de magia restaurados.","#74b9ff");return}const h=ch==="pocao"?d(2,4)+2:d(4,4)+4;P.pv=Math.min(P.pvmax,P.pv+h);flutuar(P.x,P.y-20,"+"+h,"#2ecc71");log(`🧪 ${IT[ch].n}: +${h} PV`,"#2ecc71")}
+function danoEmJogador(M,m,alvoId,caAlvo){const dado=R(1,20),tot=dado+M.atq,ok=dado===20||(dado!==1&&tot>=caAlvo);if(!ok)return{dm:0,txt:`${M.n} erra (${dado}+${M.atq}=${tot} vs CA ${caAlvo})`};
+ let dm=d(M.dano[0],M.dano[1])+M.dano[2];if(dado===20)dm+=d(M.dano[0],M.dano[1]);return{dm,txt:`💥 ${M.n} acerta: ${dado}+${M.atq}=${tot} vs CA ${caAlvo} — ${dm} de dano`}}
+function receberDano(dm,txt){if(dm<=0){flutuar(P.x,P.y-20,"Esquivou!","#74b9ff");return}P.pv-=dm;flutuar(P.x,P.y-20,"-"+dm,"#ff4757");log(txt,"#ff7675");if(P.pv<=0)morrer()}
+function morrer(){const p=Math.floor(P.ouro*.1);P.ouro-=p;log(`☠ Você caiu! Perdeu ${p} 🪙 e acordou na fogueira.`,"#e74c3c");P.pv=Math.ceil(P.pvmax/2);P.x=VX*T+16;P.y=(VY+1)*T;salvar()}
+// ============ NPCs ============
+const NPCS=[{id:"mercador",x:VX+5.5,y:VY-1.2,cor:"#9b59b6",n:"Mercadora Lia",loja:1},{id:"sacerdote",x:VX,y:VY-5.2,cor:"#ecf0f1",n:"Sacerdotisa Ana"},{id:"guilda",x:VX,y:VY+4.2,cor:"#e67e22",n:"Capitã Vera (Guilda)"}];
+function falar(){if(parado)return;for(const n of NPCS){if(Math.hypot(n.x*T-P.x,n.y*T-P.y)>T*1.9)continue;abrirNpc(n);return}
+ if(Math.hypot(P.x-(VX+6)*T,P.y-(VY+4.7)*T)<T*2){P.pv=P.pvmax;P.slots=slotsMax();log("🏠 Você descansou em casa.","#7bed9f");if(!P.casa){P.casa=1;log("🏠 O conforto da casa dá +1 de CA!","#f1c40f")}salvar()}}
+function abrirNpc(n){let h=`<b>${n.n}</b><br>`,b="";
+ if(n.id==="guilda"){if(!mis)h+="“Estamos sem missões agora…”",b=`<button onclick="pedirMissao()">Pedir missão</button>`;else if(mis.gerando)h+="“Só um instante, estou escolhendo o trabalho certo para o grupo…”";
+  else{h+=`<i>${esc(mis.titulo)}</i><br>“${esc(mis.fala)}”<br><small>Alvo: ${MON[mis.alvo].n} ${mis.n}/${mis.qtd} · Onde: ${esc(mis.regiao)} · Recompensa para cada um: ${mis.xp} XP e ${mis.ouro} 🪙. A missão é do grupo todo e, ao cumpri-la, novas terras se abrem.</small>`;if(mis.n===0)b=`<button onclick="pedirMissao(1)">Pedir outra missão</button>`}}
+ else if(n.id==="sacerdote"){h+="“Que a luz o proteja. Descanse aqui.”";P.pv=P.pvmax;P.slots=slotsMax();log("✨ A sacerdotisa restaura sua vida e magias.","#7bed9f")}
+ else h+=`“Boas compras!” <small>Você tem ${P.ouro} 🪙</small>`;
+ if(n.loja)b+=Object.entries(IT).map(([k,v])=>`<button onclick="comprar('${k}')">${v.n} — ${v.pr}🪙</button>`).join("");
+ $("dlg").innerHTML=h+"<br>"+b+`<button onclick="fechar()">Fechar</button>`;$("dlg").style.display="block";dialogo=n}
+window.fechar=()=>{$("dlg").style.display="none";dialogo=null};
+window.pedirMissao=r=>{fechar();if(papel==="cli")env({t:"pedir",r});else{if(r&&mis&&mis.n>0)return;if(r){mons.forEach(x=>{x.missao=0});mis=null}gerarMissao()}};
+window.comprar=k=>{if(P.ouro<IT[k].pr){log("Ouro insuficiente.","#e74c3c");return}P.ouro-=IT[k].pr;P.inv[k]++;log(`🛒 Comprou ${IT[k].n}.`,"#7bed9f");abrirNpc(dialogo);salvar()}
+
+// ============ MENSAGENS DE REDE ============
+function recebe(m){if(m.de===EU.id)return;
+ if(m.t==="oi"){if(papel!=="cli"&&mundoPronto)env(pacoteMundo())}
+ else if(m.t==="mundo"){if(papel==="cli"){const nova=!mundoPronto;aplicarMundo(m);if(nova&&P&&parado)entrarNoMundo();else if(m.regs&&!nova)desenharMundoNovo()}}
+ else if(m.t==="p"){outros.set(m.id,{...m,ts:performance.now()})}
+ else if(m.t==="saiu"){const o=outros.get(m.id);if(o)log(`👋 ${o.nome} saiu da sala.`,"#aaa");outros.delete(m.id)}
+ else if(m.t==="snap"&&papel==="cli"){m.m.forEach((a,i)=>{const o=mons[i];if(!o)return;o.tx=a[0];o.ty=a[1];o.hp=a[2];o.morto=a[3];o.aggro=a[4]});if(m.mis!==undefined)mis=m.mis}
+ else if(m.t==="snapmis"&&papel==="cli")mis=m.mis;
+ else if(m.t==="hit"&&papel!=="cli")aplicarHit(m.i,m.dm,m.crit,m.de);
+ else if(m.t==="flo"){if(m.por!==EU.id)flutuar(m.x,m.y,m.txt,m.cor)}
+ else if(m.t==="kill"){if(papel==="cli"){const o=mons[m.i];if(o){o.morto=1;o.hp=0}aoMatar({xp:m.xp,n:m.nome},m.ouro,m.por===EU.id,m.bonus)}}
+ else if(m.t==="atq"){if(m.para===EU.id)receberDano(m.dm,m.txt)}
+ else if(m.t==="log")log(m.txt,m.cor);
+ else if(m.t==="misok"&&papel==="cli")ganharRecompensa(m.titulo,m.xp,m.ouro,m.epilogo,m.bonus);
+ else if(m.t==="pedir"&&papel!=="cli"){if(m.r&&mis&&mis.n>0)return;if(m.r){mons.forEach(x=>{x.missao=0});mis=null}gerarMissao()}}
+function desenharMundoNovo(){}
+// ============ LOOP ============
+let tickRede=0,tickSnap=0;
+function atualizar(dt){if(parado||!mundoPronto)return;hora=(Date.now()/240000)%1;P.cdA=Math.max(0,P.cdA-dt);P.cdF=Math.max(0,P.cdF-dt);
+ if(!dialogo&&P.pv>0){let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
+  if(dx||dy){const l=Math.hypot(dx,dy),v=110*dt;dx=dx/l*v;dy=dy/l*v;if(livre(P.x+dx,P.y))P.x+=dx;if(livre(P.x,P.y+dy))P.y+=dy;if(dx)P.face=dx>0?1:-1}}
+ if(seguro()&&P.pv<P.pvmax){nota+=dt;if(nota>.5){nota=0;P.pv=Math.min(P.pvmax,P.pv+1)}}
+ if(Math.hypot(P.x-VX*T,P.y-VY*T)<T*2&&P.slots<slotsMax())P.slots=slotsMax();
+ const now=performance.now();
+ tickRede+=dt;if(tickRede>.1){tickRede=0;env({t:"p",id:EU.id,nome:P.nome,cls:P.cls,x:P.x|0,y:P.y|0,face:P.face,pv:P.pv,pvmax:P.pvmax,ca:caP(),nivel:P.nivel,s:seguro()?1:0})}
+ for(const[id,o]of outros)if(now-o.ts>4000)outros.delete(id);
+ if(papel==="cli"){for(const m of mons){m.x+=(m.tx-m.x)*Math.min(1,dt*12);m.y+=(m.ty-m.y)*Math.min(1,dt*12)}}
+ else{ // anfitrião: simula os monstros para todos
+  const alvos=[{id:EU.id,x:P.x,y:P.y,pv:P.pv,ca:caP(),s:seguro()},...[...outros.values()].map(o=>({id:o.id,x:o.x,y:o.y,pv:o.pv,ca:o.ca||12,s:o.s}))].filter(a=>a.pv>0);
+  for(const m of mons){const M=MON[m.id];if(m.morto){if(now>m.morto){m.morto=0;m.hp=M.hp;m.x=m.hx;m.y=m.hy;m.aggro=0}continue}
+   m.cd=Math.max(0,m.cd-dt);let al=null,dd=1e9;for(const a of alvos){if(a.s)continue;const q=Math.hypot(a.x-m.x,a.y-m.y);if(q<dd){dd=q;al=a}}
+   if(al&&(dd<T*5||m.aggro&&dd<T*10)){m.aggro=1;const sz=M.g||1,reach=T*(.9+(sz-1)*.5);
+    if(dd>reach){const v=M.v*22*dt,nx=m.x+(al.x-m.x)/dd*v,ny=m.y+(al.y-m.y)/dd*v;if(!solido(Math.floor(nx/T),Math.floor(m.y/T)))m.x=nx;if(!solido(Math.floor(m.x/T),Math.floor(ny/T)))m.y=ny}
+    else if(m.cd<=0){m.cd=1.4;const r=danoEmJogador(M,m,al.id,al.ca);if(al.id===EU.id)receberDano(r.dm,r.txt);else env({t:"atq",para:al.id,dm:r.dm,txt:r.txt})}}
+   else{const hd=Math.hypot(m.hx-m.x,m.hy-m.y);if(hd>4){const v=M.v*18*dt;m.x+=(m.hx-m.x)/hd*v;m.y+=(m.hy-m.y)/hd*v;if(hd<40)m.aggro=0}}}
+  tickSnap+=dt;if(tickSnap>.1){tickSnap=0;env({t:"snap",m:mons.map(m=>[m.x|0,m.y|0,m.hp,m.morto?1:0,m.aggro?1:0]),mis:misPub()})}}
+ for(const p of proj)p.t+=dt;proj=proj.filter(p=>p.t<.25);for(const f of flo){f.y-=24*dt;f.v+=dt}flo=flo.filter(f=>f.v<1.1);
+ if(Math.floor(now/5000)!==atualizar.s){atualizar.s=Math.floor(now/5000);salvar();salvarMundo()}}
+// ============ DESENHO ============
+function pessoa(x,y,cor,face,nome){x=Math.round(x);y=Math.round(y);g.fillStyle="#0005";g.fillRect(x-8,y+8,16,4);g.fillStyle=cor;g.fillRect(x-6,y-4,12,14);g.fillStyle="#f0c8a0";g.fillRect(x-5,y-12,10,8);g.fillStyle="#000";g.fillRect(x+(face>0?1:-4),y-9,2,2);if(nome){g.fillStyle="#fff";g.font="10px sans-serif";g.textAlign="center";g.fillText(nome,x,y-16)}}
+function desenhar(){const cx=clamp(P.x-W/2,0,MW*T-W),cy=clamp(P.y-H/2,0,MH*T-H);g.fillStyle="#000";g.fillRect(0,0,W,H);const x0=Math.floor(cx/T),y0=Math.floor(cy/T),tt=Math.floor(performance.now()/600);
+ for(let y=y0;y<=y0+H/T+1&&y<MH;y++)for(let x=x0;x<=x0+W/T+1&&x<MW;x++){const px=x*T-cx,py=y*T-cy;if(!acessivel(x,y)){g.fillStyle="#0a0814";g.fillRect(px,py,T,T);if((x+y)%2===0){g.fillStyle="#120e22";g.fillRect(px+4,py+4,T-8,T-8)}continue}
+  const t=map[y][x],bm=biomaEm(x,y),pal=PAL[bm]||PAL.vale;g.fillStyle=t===1?pal[0]:pal[t];g.fillRect(px,py,T,T);
+  if(t===0&&(x*7+y*13)%5===0){g.fillStyle=pal[1];g.fillRect(px+8,py+10,2,6)}
+  if(t===1){if(bm==="deserto"){g.fillStyle="#3b7a32";g.fillRect(px+13,py+6,6,22);g.fillRect(px+7,py+12,6,4);g.fillRect(px+19,py+9,6,4)}else{g.fillStyle="#5b3a1e";g.fillRect(px+13,py+18,6,12);g.fillStyle=pal[1];g.fillRect(px+3,py+2,26,18);g.fillStyle=bm==="neve"?"#fff":"#3b7a32";g.fillRect(px+7,py+5,18,8)}}
+  if(t===2&&(x+y+tt)%3===0){g.fillStyle=bm==="vulcao"?"#ffa04a":"#5a9bd5";g.fillRect(px+6,py+14,10,2)}
+  if(t===6){g.fillStyle="#8b2e2e";g.fillRect(px,py,T,T);g.fillStyle="#5c1d1d";g.fillRect(px,py+T-4,T,4)}}
+ casas.forEach(([x,y,w,h,n])=>{const px=x*T-cx,py=y*T-cy;g.fillStyle=n==="Templo"?"#d8d0c0":n==="Guilda"?"#8a5a1e":"#7a2525";g.fillRect(px,py,w*T,h*T);g.fillStyle="#2b1a10";g.fillRect(px+w*T/2-8,py+h*T-22,16,22);g.fillStyle="#fff";g.font="11px sans-serif";g.textAlign="center";g.fillText(n,px+w*T/2,py+12)});
+ {const fx=VX*T-cx,fy=VY*T-cy;g.fillStyle="#5b3a1e";g.fillRect(fx-10,fy+4,20,6);const f=Math.sin(performance.now()/90)*2;g.fillStyle="#e67e22";g.fillRect(fx-7,fy-8+f,14,14);g.fillStyle="#f1c40f";g.fillRect(fx-3,fy-4+f,6,8)}
+ for(const n of NPCS){const px=n.x*T-cx,py=n.y*T-cy;pessoa(px,py,n.cor,1,"");if(n.id==="guilda"&&mis&&!mis.gerando&&mis.n<mis.qtd){g.fillStyle="#f1c40f";g.font="bold 18px sans-serif";g.textAlign="center";g.fillText(mis.n===0?"!":"…",px,py-18)}}
+ mons.forEach(m=>{if(m.morto)return;const M=MON[m.id],px=m.x-cx,py=m.y-cy;if(px<-40||px>W+40||py<-40||py>H+40)return;const s=M.g||1;
+  g.fillStyle="#0005";g.fillRect(px-9*s,py+7*s,18*s,4);g.fillStyle=M.cor;g.fillRect(px-8*s,py-7*s,16*s,15*s);g.fillStyle="#fff";g.fillRect(px-5*s,py-4*s,3*s,3*s);g.fillRect(px+2*s,py-4*s,3*s,3*s);g.fillStyle="#000";g.fillRect(px-4*s,py-3*s,1.5*s,1.5*s);g.fillRect(px+3*s,py-3*s,1.5*s,1.5*s);
+  g.fillStyle="#400";g.fillRect(px-10*s,py-12*s,20*s,3);g.fillStyle="#e74c3c";g.fillRect(px-10*s,py-12*s,20*s*Math.max(0,m.hp)/M.hp,3);if(m.missao||(mis&&mis.alvo===m.id&&!mis.gerando)){g.fillStyle="#f1c40f";g.fillRect(px-2,py-18*s,4,4)}});
+ for(const o of outros.values())pessoa(o.x-cx,o.y-cy,CLASSES[o.cls]?.cor||"#ccc",o.face,`${o.nome} (${o.nivel})`);
+ pessoa(P.x-cx,P.y-cy,CLASSES[P.cls].cor,P.face,P.nome||"Você");
+ for(const p of proj){const k=p.t/.25,px=(p.x+(p.m.x-p.x)*k)-cx,py=(p.y+(p.m.y-p.y)*k)-cy;g.fillStyle=p.fogo?"#e67e22":"#f39c12";g.fillRect(px-4,py-4,8,8);g.fillStyle="#fff";g.fillRect(px-1,py-1,2,2)}
+ for(const f of flo){g.fillStyle=f.c;g.font="bold 12px sans-serif";g.textAlign="center";g.fillText(f.t,f.x-cx,f.y-cy)}
+ const esc2=Math.max(0,Math.sin((hora-.25)*Math.PI*2+Math.PI))*.55;if(esc2>.02){g.fillStyle=`rgba(5,5,30,${esc2})`;g.fillRect(0,0,W,H);const gr=g.createRadialGradient(VX*T-cx,VY*T-cy,4,VX*T-cx,VY*T-cy,150*Math.min(1,esc2*2.2));gr.addColorStop(0,"rgba(255,170,60,.45)");gr.addColorStop(1,"rgba(255,170,60,0)");g.fillStyle=gr;g.fillRect(0,0,W,H)}
+ // mapa
+ const ms=mapaGrande?5:1.4,ox=mapaGrande?(W-MW*ms)/2:W-MW*ms-8,oy=mapaGrande?(H-MH*ms)/2+8:H-MH*ms-8;if(mapaGrande){g.fillStyle="#000d";g.fillRect(0,0,W,H)}g.globalAlpha=mapaGrande?1:.85;
+ for(let y=0;y<MH;y+=1)for(let x=0;x<MW;x+=1){if(!acessivel(x,y)){if(mapaGrande){g.fillStyle="#0a0814";g.fillRect(ox+x*ms,oy+y*ms,ms,ms)}continue}const t=map[y][x],pal=PAL[biomaEm(x,y)]||PAL.vale;g.fillStyle=t===1?pal[1]:pal[t];g.fillRect(ox+x*ms,oy+y*ms,Math.ceil(ms),Math.ceil(ms))}
+ g.fillStyle="#fff";g.fillRect(ox+P.x/T*ms-2,oy+P.y/T*ms-2,5,5);g.fillStyle="#74b9ff";for(const o of outros.values())g.fillRect(ox+o.x/T*ms-2,oy+o.y/T*ms-2,4,4);g.fillStyle="#f1c40f";g.fillRect(ox+VX*ms-2,oy+VY*ms-2,5,5);
+ if(mis&&!mis.gerando){const r=regs.find(r=>r.nome===mis.regiao),[dx,dy]=r?SLOTS[r.k]:[0,-20];g.fillStyle="#f1c40f";g.font="bold "+(mapaGrande?16:11)+"px sans-serif";g.textAlign="center";g.fillText("?",ox+(VX+dx)*ms,oy+(VY+dy)*ms+4)}
+ if(mapaGrande){g.fillStyle="#fff";g.font="12px sans-serif";g.textAlign="center";regs.forEach(r=>{const[dx,dy]=SLOTS[r.k];g.fillText(r.nome,ox+(VX+dx)*ms,oy+(VY+dy)*ms-8)});g.fillText("Vila",ox+VX*ms,oy+VY*ms-8);g.fillText("Mapa · branco = você · azul = aliados · ? = missão · M fecha",W/2,16)}
+ g.globalAlpha=1;
+ const c=CLASSES[P.cls],hp=P.pv/P.pvmax,xi=XPN[P.nivel-1],xpp=P.nivel>=10?1:(P.xp-xi)/(XPN[P.nivel]-xi),rg=regiaoEm(P.x/T,P.y/T);
+ $("hud").innerHTML=`<b>${esc(P.nome||"")} · ${P.cls} nv ${P.nivel}</b> · CA ${caP()} · 🪙 ${P.ouro}<div class="bar"><i style="width:${hp*100}%;background:#e74c3c"></i><span>PV ${P.pv}/${P.pvmax}</span></div><div class="bar"><i style="width:${xpp*100}%;background:#9b59b6"></i><span>XP ${P.xp}</span></div>${c.f.slot?`<div>✨ Espaços: ${P.slots}/${slotsMax()}</div>`:""}<div>Q ${c.arma.split(" ").slice(0,2).join(" ")} · F ${c.f.nome}${P.cdF>0?" ("+P.cdF.toFixed(1)+"s)":""}</div><div>Z 🧪${P.inv.pocao} · X 🧪+${P.inv.grande} · C ⚡${P.inv.energia}</div><div>📍 ${rg?esc(rg.nome):"Vale Inicial"}${papel!=="solo"?` · 👥 ${outros.size+1}`:""}${papel!=="solo"&&Rede.estado.codigo?` · sala ${Rede.estado.codigo}`:""}</div>${seguro()?"<div style='color:#7bed9f'>⛺ Local seguro</div>":""}`;
+ $("quest").innerHTML=mis?(mis.gerando?"📜 A Guilda prepara uma missão…":`<b>📜 ${esc(mis.titulo)}</b><br>${MON[mis.alvo].n}: ${mis.n}/${mis.qtd}<br><small>Onde: ${esc(mis.regiao)} · ${mis.xp} XP${outros.size?" (+10% por aliado)":""}</small>`):"📜 Fale com a Capitã Vera na Guilda (porta de baixo da vila).";
+ const now=performance.now();$("log").innerHTML=regsLog.filter(r=>now-r.ts<10000).map(r=>`<div style="color:${r.c}">${esc(r.t)}</div>`).join("");if(P.pv<=0){g.fillStyle="#400a";g.fillRect(0,0,W,H)}}
+let ult=performance.now();function loop(t){const dt=Math.min(.05,(t-ult)/1000);ult=t;if(P&&mundoPronto){atualizar(dt);desenhar()}requestAnimationFrame(loop)}
+addEventListener("keydown",e=>{const k=e.key.toLowerCase();keys[k]=1;if(!P||parado)return;if(k==="q")usarQ();else if(k==="f")usarF();else if(k.length===1&&"zxc".includes(k))pocao(k);else if(k==="e")falar();else if(k==="m")mapaGrande=!mapaGrande;if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k))e.preventDefault()});
+addEventListener("keyup",e=>{keys[e.key.toLowerCase()]=0});addEventListener("blur",()=>{for(const k in keys)keys[k]=0});
+addEventListener("pagehide",()=>{try{salvar();salvarMundo();env({t:"saiu",id:EU.id});Rede.sair()}catch(e){}});
+
+// ============ INÍCIO / MENUS ============
+function criarP(cls,nome){const c=CLASSES[cls],a={...c.atr};return{nome:nome||cls,cls,nivel:1,xp:0,ouro:20,x:VX*T+16,y:(VY+1)*T,a,pvmax:c.pv+mod(a.con),pv:c.pv+mod(a.con),cdA:0,cdF:0,inv:{pocao:2,grande:0,energia:1},slots:2,face:1,casa:0}}
+function entrarNoMundo(){parado=false;mundoPronto=true;$("tela").style.display="none";P.x=VX*T+16;P.y=(VY+1)*T;log("Bem-vindo! A Guilda (porta de baixo da vila) tem uma missão. Cada missão cumprida abre novas terras.","#f1c40f");if(papel!=="solo")log(papel==="host"?`Você é o anfitrião${Rede.estado.codigo?" · código da sala: "+Rede.estado.codigo:" · sala local (abas deste navegador)"}.`:"Você entrou na sala de um anfitrião.","#74b9ff");salvar()}
+function montarMundoHost(continuar){const sv=continuar?lerMundoSalvo():null;
+ if(sv){seed=sv.seed;regs=sv.regs||[];feitas=sv.feitas||0;mis=sv.mis&&!sv.mis.gerando?sv.mis:null;gerarMapa(seed);povoarInicial();regs.forEach(povoarRegiao);if(mis&&mis.n<mis.qtd)spawnMissao(mis.alvo,regs.find(r=>r.nome===mis.regiao),mis.qtd-mis.n)}
+ else{seed=Math.floor(Math.random()*1e9);regs=[];feitas=0;mis=null;gerarMapa(seed);povoarInicial()}
+ mundoPronto=true}
+async function iniciar(modo,cls,nome,codigo,continuar){const sv=continuar?(()=>{try{return JSON.parse(localStorage.getItem("px-save")||"null")}catch(e){return null}})():null;P=sv||criarP(cls,nome);if(nome)P.nome=nome;
+ const st=t=>{$("tela").innerHTML=`<h1>⚔ Reinos de Pixel</h1><p>${t}</p>`};
+ try{
+  if(modo==="solo"){papel="solo";montarMundoHost(continuar);entrarNoMundo();if(!mis)gerarMissao()}
+  else if(modo==="host"||modo==="hostlocal"){st("Criando a sala…");if(modo==="host")await Rede.criar();papel="host";montarMundoHost(continuar);entrarNoMundo();if(!mis)gerarMissao();else env(pacoteMundo())}
+  else{st("Entrando na sala…");papel="cli";mundoPronto=false;if(modo==="cli")await Rede.entrar(codigo);st(`Procurando o anfitrião… <button id="cancel">Cancelar</button>`);$("cancel").onclick=()=>{Rede.sair();location.reload()};
+   const pergunta=()=>{if(mundoPronto)return;env({t:"oi"});setTimeout(pergunta,1500)};pergunta()}
+ }catch(e){st("Erro: "+esc(e.message||e)+`<br><button onclick="location.reload()">Voltar</button>`)}}
+function menu(){let sv=null,sm=lerMundoSalvo();try{sv=JSON.parse(localStorage.getItem("px-save")||"null")}catch(e){}const ia=lerIA();
+ $("tela").innerHTML=`<h1>⚔ Reinos de Pixel</h1><small>RPG de ação em tempo real com regras de D&amp;D 5e · multijogador · a IA cria as missões e o mundo se expande</small>
+ <p>Nome: <input id="nome" maxlength="16" placeholder="Seu herói" value="${esc(sv?.nome||"")}"></p>
+ <div class="cls">${Object.entries(CLASSES).map(([n,c])=>`<button data-c="${n}"><b style="color:${c.cor}">${n}</b><br><small>PV ${c.pv}+CON · CA ${c.ca}<br>${c.arma}<br>F: ${c.f.nome} — ${c.f.txt}</small></button>`).join("")}</div>
+ <p><b>Modo:</b> <select id="modo"><option value="solo">Solo</option><option value="host">Criar sala online (anfitrião)</option><option value="cli">Entrar em sala online (código)</option><option value="hostlocal">Sala local: anfitrião (abas deste navegador)</option><option value="clilocal">Sala local: entrar</option></select> <input id="cod" maxlength="6" placeholder="CÓDIGO" size="8" hidden></p>
+ ${sv?`<p><button id="cont">▶ Continuar (${esc(sv.nome||sv.cls)} · ${sv.cls} nível ${sv.nivel}${sm?` · ${sm.regs.length} região(ões)`:""})</button></p>`:""}
+ <p><button id="iabtn">⚙ IA narradora ${ia?.key?"(ativa: "+(PROVS[ia.prov]?.n||"")+")":"(opcional)"}</button></p><div id="iap" hidden></div>
+ <small>Escolha a classe para começar. O anfitrião guarda o mundo e as missões; quem entra só precisa do código.</small>`;
+ const modo=$("modo"),cod=$("cod");modo.onchange=()=>{cod.hidden=modo.value!=="cli"};cod.oninput=()=>{cod.value=cod.value.toUpperCase().replace(/[^A-Z0-9]/g,"")};
+ document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{if(modo.value==="cli"&&cod.value.length!==6){alert("Digite o código de 6 letras/números da sala.");return}iniciar(modo.value==="clilocal"?"clilocal":modo.value,b.dataset.c,$("nome").value.trim(),cod.value,false)});
+ $("cont")&&($("cont").onclick=()=>{if(modo.value==="cli"&&cod.value.length!==6){alert("Digite o código da sala.");return}iniciar(modo.value,sv.cls,sv.nome,cod.value,true)});
+ $("iabtn").onclick=()=>{const p=$("iap");p.hidden=!p.hidden;if(!p.hidden){p.innerHTML=`<p>A IA só roda no anfitrião. Sem chave, o jogo cria as missões sozinho.<br><select id="iaprov">${Object.entries(PROVS).map(([k,v])=>`<option value="${k}" ${ia?.prov===k?"selected":""}>${v.n}</option>`).join("")}</select> <input id="iakey" type="password" placeholder="cole a chave de API" value="${esc(ia?.key||"")}" size="30"><br><small id="iadica"></small><br><button id="iasalvar">Salvar</button> <button id="iatestar">Testar</button> <span id="iast"></span></p>`;
+  const dica=()=>{$("iadica").textContent="Chave em "+PROVS[$("iaprov").value].abrir+" · fica só neste navegador."};dica();$("iaprov").onchange=dica;
+  $("iasalvar").onclick=()=>{try{localStorage.setItem("px_ia",JSON.stringify({prov:$("iaprov").value,key:$("iakey").value.trim()}))}catch(e){}$("iast").textContent="Salvo.";$("iabtn").textContent="⚙ IA narradora (ativa)"};
+  $("iatestar").onclick=async()=>{$("iasalvar").click();$("iast").textContent="Testando…";try{const r=await chamarIA("Responda só com um JSON.",'Responda {"ok":true}');$("iast").textContent=extrairJson(r)?"✅ Funcionou.":"A IA respondeu, mas fora do formato."}catch(e){$("iast").textContent="❌ "+(e.message||e)}}}}}
+menu();requestAnimationFrame(loop);
+
+</script></body></html>

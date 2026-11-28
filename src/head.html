@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reinos de Pixel · RPG de ação com D&amp;D, IA narradora e mundo em expansão</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d0b14;color:#eee;font:14px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center}
+#wrap{position:relative;width:min(100vw,960px)}canvas{width:100%;display:block;image-rendering:pixelated;background:#000;border:2px solid #3a2f55}
+#hud{position:absolute;left:8px;top:8px;font-size:12px;pointer-events:none;text-shadow:1px 1px 0 #000}
+.bar{width:180px;height:12px;background:#2a2233;border:1px solid #000;margin:2px 0;position:relative}.bar i{display:block;height:100%}.bar span{position:absolute;left:4px;top:-2px;font-size:10px}
+#log{position:absolute;left:8px;bottom:8px;width:60%;max-height:34%;overflow:hidden;font-size:12px;pointer-events:none;text-shadow:1px 1px 0 #000}
+#quest{position:absolute;right:8px;top:8px;width:230px;font-size:12px;background:#000a;padding:6px;border:1px solid #3a2f55}
+#dlg{position:absolute;left:8%;right:8%;bottom:10px;background:#120e1de6;border:2px solid #c9a24a;padding:10px;display:none;max-height:70%;overflow:auto}
+button,select,input{font:inherit}
+#dlg button,.tela button{background:#3a2f55;color:#fff;border:1px solid #c9a24a;padding:6px 10px;margin:4px 4px 0 0;cursor:pointer}
+.tela{position:absolute;inset:0;background:#0d0b14f5;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:14px;overflow:auto}
+.tela h1{color:#c9a24a;margin:0 0 6px}.cls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.cls button{width:210px;text-align:left}
+.tela input,.tela select{background:#1c1630;color:#fff;border:1px solid #c9a24a;padding:5px;margin:2px}
+.tela small,.dica{color:#aaa}#ajuda{font-size:12px;color:#aaa;margin:6px;text-align:center}
+</style></head><body>
+<div id="wrap"><canvas id="c" width="960" height="600"></canvas>
+<div id="hud"></div><div id="quest"></div><div id="log"></div><div id="dlg"></div>
+<div class="tela" id="tela"></div></div>
+<div id="ajuda">WASD/setas mover · <b>Q</b> atacar · <b>F</b> habilidade · <b>Z X C</b> poções · <b>E</b> falar · <b>M</b> mapa · fogueira e templo curam</div>
+<script>
