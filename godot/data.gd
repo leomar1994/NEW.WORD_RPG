@@ -86,3 +86,6 @@ static func dados(n: int, faces: int) -> int:
 	for i in n:
 		s += randi_range(1, faces)
 	return s
+
+# forma do desenho de cada monstro (hum = humanoide)
+const FORMA := {"lobo": "quad", "lobo_gelo": "quad", "aranha": "aranha", "escorpiao": "aranha", "esqueleto": "esq", "espectro": "fantasma"}

@@ -13,7 +13,7 @@ func _draw() -> void:
 	var ms := 5.0 if grande else 1.4
 	var tam := get_viewport_rect().size
 	var ox := (tam.x - Data.MW * ms) / 2.0 if grande else tam.x - Data.MW * ms - 8.0
-	var oy := (tam.y - Data.MH * ms) / 2.0 + 8.0 if grande else tam.y - Data.MH * ms - 8.0
+	var oy := (tam.y - Data.MH * ms) / 2.0 + 8.0 if grande else 8.0
 	if grande:
 		draw_rect(Rect2(Vector2.ZERO, tam), Color(0, 0, 0, 0.85))
 	for y in Data.MH:
