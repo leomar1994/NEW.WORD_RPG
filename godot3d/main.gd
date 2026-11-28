@@ -1,7 +1,7 @@
 extends Node2D
 # Reinos de Pixel (Godot) - etapa 1: mundo, combate D&D, missões da Guilda e mundo em expansão.
-# Tudo é desenhado por código (sem arte externa). Controles: WASD mover, Q atacar, F habilidade,
-# Z/X/C poções, E falar, M mapa, 1/2/3 escolhas nos diálogos.
+# Controles: setas mover, W atacar, 1..9 e 0 = barra de habilidades/itens, E ou clique no NPC para falar,
+# M mapa. Nos diálogos: 1/2/3 escolhem as opções.
 
 const T := Data.T
 const MW := Data.MW
@@ -119,7 +119,7 @@ func _novo_jogo(cls: String) -> void:
 	var pv: int = int(c["pv"]) + Data.modv(int(a["con"]))
 	P = {"cls": cls, "nivel": 1, "xp": 0, "ouro": 20, "x": VX * T + 16.0, "y": (VY + 1) * T * 1.0, "a": a,
 		"pvmax": pv, "pv": pv, "cdA": 0.0, "cdF": 0.0, "slots": 2, "face": 1,
-		"inv": {"pocao": 2, "grande": 0, "energia": 1}, "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0}
+		"inv": {"pocao": 2, "grande": 0, "energia": 1}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0}
 	wseed = randi()
 	regs = []
 	feitas = 0
@@ -446,10 +446,19 @@ func _usar_f() -> void:
 	P["face"] = 1 if m["x"] > P["x"] else -1
 	_atacar(m, "poder" if P["cls"] == "Guerreiro" else "furtivo")
 
-func _pocao(k: String) -> void:
+func _usar_slot(i: int) -> void:
 	if parado or P["pv"] <= 0:
 		return
-	var chave: String = {"z": "pocao", "x": "grande", "c": "energia"}[k]
+	var b: Array = P["barra"]
+	var e: String = b[i]
+	if e == "hab":
+		_usar_f()
+	elif e != "":
+		_pocao(e)
+
+func _pocao(chave: String) -> void:
+	if parado or P["pv"] <= 0:
+		return
 	if int(P["inv"][chave]) <= 0:
 		_log("Você não tem %s." % Data.ITENS[chave][0], "#e74c3c")
 		return
@@ -497,6 +506,30 @@ func _npcs() -> Array:
 		{"id": "sacerdote", "x": VX, "y": VY - 5.2, "cor": "#ecf0f1", "n": "Sacerdotisa Ana"},
 		{"id": "guilda", "x": VX, "y": VY + 4.2, "cor": "#e67e22", "n": "Capitã Vera (Guilda)"},
 	]
+
+# Clique do mouse: se acertar um NPC, fala com ele (precisa estar perto).
+func _clicar(pos: Vector2) -> void:
+	if tela != "jogo" or parado or dlg != "" or mundo == null:
+		return
+	var cam3: Camera3D = mundo.get("cam")
+	if cam3 == null:
+		return
+	var o := cam3.project_ray_origin(pos)
+	var d := cam3.project_ray_normal(pos)
+	if absf(d.y) < 0.0001:
+		return
+	var t := -o.y / d.y
+	if t < 0.0:
+		return
+	var hit := o + d * t
+	for n in _npcs():
+		if Vector2(hit.x - float(n["x"]), hit.z - float(n["y"])).length() < 1.3:
+			if Vector2(n["x"] * T - P["x"], n["y"] * T - P["y"]).length() < T * 2.6:
+				dlg = n["id"]
+				_texto_dialogo()
+			else:
+				_log("Chegue mais perto de %s." % n["n"], "#f1c40f")
+			return
 
 func _falar() -> void:
 	if parado:
@@ -573,6 +606,9 @@ func seguro() -> bool:
 	return p.distance_to(Vector2(VX * T, VY * T)) < T * 3 or p.distance_to(Vector2(VX * T + T * 2, (VY - 6) * T)) < T * 3.2
 
 func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		_clicar(ev.position)
+		return
 	if not (ev is InputEventKey) or not ev.pressed or ev.echo:
 		return
 	var k: int = ev.keycode
@@ -585,11 +621,17 @@ func _unhandled_input(ev: InputEvent) -> void:
 		_dialogo_tecla(k)
 		return
 	match k:
-		KEY_Q: _usar_q()
-		KEY_F: _usar_f()
-		KEY_Z: _pocao("z")
-		KEY_X: _pocao("x")
-		KEY_C: _pocao("c")
+		KEY_W: _usar_q()
+		KEY_1: _usar_slot(0)
+		KEY_2: _usar_slot(1)
+		KEY_3: _usar_slot(2)
+		KEY_4: _usar_slot(3)
+		KEY_5: _usar_slot(4)
+		KEY_6: _usar_slot(5)
+		KEY_7: _usar_slot(6)
+		KEY_8: _usar_slot(7)
+		KEY_9: _usar_slot(8)
+		KEY_0: _usar_slot(9)
 		KEY_E: _falar()
 		KEY_M: minimapa.set("grande", not minimapa.get("grande"))
 
@@ -604,10 +646,10 @@ func _process(dt: float) -> void:
 	P["mov"] = false
 	if dlg == "" and P["pv"] > 0:
 		var v := Vector2.ZERO
-		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): v.x += 1
-		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): v.x -= 1
-		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.y += 1
-		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v.y -= 1
+		if Input.is_key_pressed(KEY_RIGHT): v.x += 1
+		if Input.is_key_pressed(KEY_LEFT): v.x -= 1
+		if Input.is_key_pressed(KEY_DOWN): v.y += 1
+		if Input.is_key_pressed(KEY_UP): v.y -= 1
 		if v != Vector2.ZERO:
 			P["mov"] = true
 			P["anim"] += dt * 10.0

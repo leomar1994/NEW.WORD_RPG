@@ -57,15 +57,25 @@ func _draw() -> void:
 	var mf: float = float(P["slots"]) / float(jogo._slots_max()) if usa_slot else 1.0 - float(P["cdF"]) / max(0.1, float(c["cd"]))
 	_orbe(mc, 46, mf, Color("#1c4fb8") if usa_slot else Color("#c07a14"), Color("#06102a") if usa_slot else Color("#2a1806"))
 	draw_string(f, Vector2(mc.x - 46, mc.y + 5), ("%d/%d" % [P["slots"], jogo._slots_max()]) if usa_slot else "vigor", HORIZONTAL_ALIGNMENT_CENTER, 92, 13, Color("#d0e0ff"))
-	# cinto
-	var x0 := tam.x / 2.0 - 5 * 46.0 / 2.0 - 12
+	# barra: ataque (W) + 10 espaços (1..9, 0)
+	var w := 44.0
+	var gap := 4.0
+	var total := w * 11.0 + gap * 10.0 + 12.0
+	var x0 := tam.x / 2.0 - total / 2.0
 	var y0 := tam.y - 62.0
-	_slot(Rect2(x0, y0, 44, 44), "Q", "⚔", 0.0, 1.0, true)
-	_slot(Rect2(x0 + 48, y0, 44, 44), "F", "✦", float(P["cdF"]), float(c["cd"]), true)
-	_slot(Rect2(x0 + 112, y0, 44, 44), "Z", "×%d" % P["inv"]["pocao"], 0.0, 1.0, int(P["inv"]["pocao"]) > 0)
-	_slot(Rect2(x0 + 160, y0, 44, 44), "X", "×%d" % P["inv"]["grande"], 0.0, 1.0, int(P["inv"]["grande"]) > 0)
-	_slot(Rect2(x0 + 208, y0, 44, 44), "C", "×%d" % P["inv"]["energia"], 0.0, 1.0, int(P["inv"]["energia"]) > 0)
-	draw_circle(Vector2(x0 + 134, y0 + 22), 4, Color("#b8923a"))
+	_slot(Rect2(x0, y0, w, w), "W", "⚔", float(P["cdA"]), 0.6, true)
+	var barra: Array = P["barra"]
+	for i in 10:
+		var r := Rect2(x0 + (w + gap) * (i + 1) + 12.0, y0, w, w)
+		var tecla := str((i + 1) % 10)
+		var e: String = barra[i]
+		if e == "hab":
+			_slot(r, tecla, "✦", float(P["cdF"]), float(c["cd"]), true)
+		elif e != "":
+			var q: int = int(P["inv"][e])
+			_slot(r, tecla, "×%d" % q, 0.0, 1.0, q > 0)
+		else:
+			_slot(r, tecla, "", 0.0, 1.0, false)
 	# informações (canto superior esquerdo)
 	var rg: Dictionary = jogo.regiao_em(float(P["x"]) / Data.T, float(P["y"]) / Data.T)
 	var linhas: Array = ["%s · %s nv %d · ouro %d" % [P["cls"], "", P["nivel"], P["ouro"]], "CA %d · %s" % [jogo._ca(), rg["nome"] if not rg.is_empty() else "Vale Inicial"]]
