@@ -704,13 +704,13 @@ func _process(dt: float) -> void:
 func _luzes(pp: Vector2) -> void:
 	var noite: float = jogo.noite_v
 	var tk := Time.get_ticks_msec() / 1000.0
-	sol.light_energy = lerpf(0.55, 0.1, noite)
+	sol.light_energy = lerpf(0.35, 0.08, noite)
 	sol.light_color = Color(1.0, 0.93, 0.82).lerp(Color(0.45, 0.55, 1.0), noite)
-	env.ambient_light_energy = lerpf(0.5, 0.4, noite)
+	env.ambient_light_energy = lerpf(0.32, 0.3, noite)
 	env.ambient_light_color = Color(0.5, 0.46, 0.58).lerp(Color(0.16, 0.18, 0.34), noite)
 	tocha.position = Vector3(pp.x, 2.2, pp.y)
-	tocha.light_energy = 1.3 + sin(tk * 9.0) * 0.1 + sin(tk * 23.0) * 0.06
-	luz_fogo.light_energy = 1.8 + sin(tk * 7.0) * 0.25 + sin(tk * 19.0) * 0.15
+	tocha.light_energy = 0.8 + sin(tk * 9.0) * 0.07 + sin(tk * 23.0) * 0.04
+	luz_fogo.light_energy = 1.3 + sin(tk * 7.0) * 0.2 + sin(tk * 19.0) * 0.12
 	for i in chamas.size():
 		var ch: Node3D = chamas[i]
 		ch.scale = Vector3(1.0 + sin(tk * 11.0 + i) * 0.12, 1.0 + sin(tk * 8.0 + i * 2.0) * 0.18, 1.0 + sin(tk * 10.0 + i) * 0.12)
