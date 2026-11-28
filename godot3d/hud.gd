@@ -63,7 +63,7 @@ func _draw() -> void:
 	var total := w * 11.0 + gap * 10.0 + 12.0
 	var x0 := tam.x / 2.0 - total / 2.0
 	var y0 := tam.y - 62.0
-	_slot(Rect2(x0, y0, w, w), "W", "⚔", float(P["cdA"]), 0.6, true)
+	_slot(Rect2(x0, y0, w, w), "Clique", "⚔", float(P["cdA"]), 0.6, true)
 	var barra: Array = P["barra"]
 	for i in 10:
 		var r := Rect2(x0 + (w + gap) * (i + 1) + 12.0, y0, w, w)

@@ -1,7 +1,7 @@
 extends Node2D
 # Reinos de Pixel (Godot) - etapa 1: mundo, combate D&D, missões da Guilda e mundo em expansão.
-# Controles: setas mover, W atacar, 1..9 e 0 = barra de habilidades/itens, E ou clique no NPC para falar,
-# M mapa. Nos diálogos: 1/2/3 escolhem as opções.
+# Controles: WASD (ou setas) mover; o mouse aponta a direção; botão esquerdo (segure) ataca/lança magia na direção do mouse;
+# 1..9 e 0 = barra de habilidades/itens (também usam a mira); E ou clique no NPC para falar; M mapa.
 
 const T := Data.T
 const MW := Data.MW
@@ -36,6 +36,8 @@ var shake := 0.0
 var flash_dano: ColorRect
 var hudc: Control
 var alvo_atual = null
+var mira := Vector2.ZERO        # posição do mouse no chão (em pixels do jogo)
+var ignora_clique := 0
 
 func _ready() -> void:
 	randomize()
@@ -401,11 +403,18 @@ func _usar_q() -> void:
 	if parado or P["cdA"] > 0 or P["pv"] <= 0:
 		return
 	var c: Dictionary = Data.CLASSES[P["cls"]]
-	var m = _perto(float(c["alc"]) + 0.4)
-	if m == null:
-		return
+	var m = _perto_mira(float(c["alc"]) + 0.4)
 	P["cdA"] = 0.6
+	if m == null:
+		P["atq_t"] = 0.25    # golpe no ar
+		if c["mira"] == "int":
+			var d := (mira - Vector2(P["x"], P["y"]))
+			if d.length() > 1.0:
+				_projetil(Vector2(P["x"], P["y"]), Vector2(P["x"], P["y"]) + d.normalized() * T * 4.0, Color("#ff9a3a"))
+		return
 	P["face"] = 1 if m["x"] > P["x"] else -1
+	if c["mira"] == "int":
+		_projetil(Vector2(P["x"], P["y"]), Vector2(m["x"], m["y"]), Color("#ff9a3a"))
 	_atacar(m)
 
 func _usar_f() -> void:
@@ -413,7 +422,7 @@ func _usar_f() -> void:
 		return
 	var c: Dictionary = Data.CLASSES[P["cls"]]
 	if int(c["slot"]) > 0 and int(P["slots"]) < int(c["slot"]):
-		_log("Sem espaços de magia! Descanse na fogueira ou use a Poção de Energia (C).", "#e74c3c")
+		_log("Sem espaços de magia! Descanse na fogueira ou use a Poção de Energia (4).", "#e74c3c")
 		return
 	if P["cls"] == "Clérigo":
 		P["slots"] -= 1
@@ -424,11 +433,14 @@ func _usar_f() -> void:
 		_log("✨ Palavra de Cura: +%d PV" % h, "#2ecc71")
 		return
 	if P["cls"] == "Mago":
-		var alvo = _perto(7.0)
+		var alvo = _perto_mira(7.0)
 		if alvo == null:
 			return
 		P["slots"] -= 1
 		P["cdF"] = c["cd"]
+		P["atq_t"] = 0.25
+		_projetil(Vector2(P["x"], P["y"]), Vector2(alvo["x"], alvo["y"]), Color("#ff5a1a"))
+		_sangue(Vector2(alvo["x"], alvo["y"]), 26, Color("#ff7a2a"))
 		_log("🔥 Bola de Fogo!", "#e67e22")
 		var dc := 8 + _prof() + Data.modv(int(P["a"]["int"]))
 		for o in mons:
@@ -439,7 +451,7 @@ func _usar_f() -> void:
 				dm = floori(dm / 2.0)
 			_ferir(o, dm)
 		return
-	var m = _perto(float(c["alc"]) + 0.4)
+	var m = _perto_mira(float(c["alc"]) + 0.4)
 	if m == null:
 		return
 	P["cdF"] = c["cd"]
@@ -507,29 +519,71 @@ func _npcs() -> Array:
 		{"id": "guilda", "x": VX, "y": VY + 4.2, "cor": "#e67e22", "n": "Capitã Vera (Guilda)"},
 	]
 
-# Clique do mouse: se acertar um NPC, fala com ele (precisa estar perto).
-func _clicar(pos: Vector2) -> void:
-	if tela != "jogo" or parado or dlg != "" or mundo == null:
-		return
+# Ponto do chão (em pixels do jogo) sob o mouse; devolve Vector2.INF se não der para calcular.
+func _chao(pos: Vector2) -> Vector2:
+	if mundo == null:
+		return Vector2.INF
 	var cam3: Camera3D = mundo.get("cam")
 	if cam3 == null:
-		return
+		return Vector2.INF
 	var o := cam3.project_ray_origin(pos)
 	var d := cam3.project_ray_normal(pos)
 	if absf(d.y) < 0.0001:
-		return
+		return Vector2.INF
 	var t := -o.y / d.y
 	if t < 0.0:
-		return
+		return Vector2.INF
 	var hit := o + d * t
+	return Vector2(hit.x, hit.z) * float(T)
+
+# Clique do mouse: se acertar um NPC, fala com ele (precisa estar perto). Devolve true se tratou o clique.
+func _clicar(pos: Vector2) -> bool:
+	if tela != "jogo" or parado or dlg != "":
+		return false
+	var h := _chao(pos)
+	if h == Vector2.INF:
+		return false
 	for n in _npcs():
-		if Vector2(hit.x - float(n["x"]), hit.z - float(n["y"])).length() < 1.3:
+		if (h / float(T) - Vector2(float(n["x"]), float(n["y"]))).length() < 1.3:
+			ignora_clique = Time.get_ticks_msec() + 300
 			if Vector2(n["x"] * T - P["x"], n["y"] * T - P["y"]).length() < T * 2.6:
 				dlg = n["id"]
 				_texto_dialogo()
 			else:
 				_log("Chegue mais perto de %s." % n["n"], "#f1c40f")
-			return
+			return true
+	return false
+
+# Monstro vivo dentro do alcance (em tiles) mais alinhado com a direção do mouse (até ~60 graus).
+func _perto_mira(raio: float):
+	var melhor = null
+	var pos := Vector2(P["x"], P["y"])
+	var dir := (mira - pos)
+	var tem_mira := dir.length() > 4.0
+	var bs := 99999.0
+	for m in mons:
+		if m["morto"] != 0:
+			continue
+		var v := Vector2(m["x"], m["y"]) - pos
+		var d := v.length()
+		if d > raio * T:
+			continue
+		var ang := 0.0
+		if tem_mira and d > 0.001:
+			ang = absf(dir.angle_to(v))
+			if ang > 1.05:
+				continue
+		var sc := d * (1.0 + ang * 2.0)
+		if sc < bs:
+			bs = sc
+			melhor = m
+	return melhor
+
+# Faísca de magia do jogador até o alvo.
+func _projetil(de: Vector2, para: Vector2, c: Color) -> void:
+	for i in 14:
+		var f := float(i) / 13.0
+		parts.append({"p": de.lerp(para, f), "v": Vector2.ZERO, "life": randf_range(0.18, 0.45), "c": c})
 
 func _falar() -> void:
 	if parado:
@@ -621,7 +675,6 @@ func _unhandled_input(ev: InputEvent) -> void:
 		_dialogo_tecla(k)
 		return
 	match k:
-		KEY_W: _usar_q()
 		KEY_1: _usar_slot(0)
 		KEY_2: _usar_slot(1)
 		KEY_3: _usar_slot(2)
@@ -639,6 +692,11 @@ func _process(dt: float) -> void:
 	if tela != "jogo":
 		queue_redraw()
 		return
+	var ch := _chao(get_viewport().get_mouse_position())
+	if ch != Vector2.INF:
+		mira = ch
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and dlg == "" and Time.get_ticks_msec() > ignora_clique:
+		_usar_q()
 	P["cdA"] = max(0.0, P["cdA"] - dt)
 	P["cdF"] = max(0.0, P["cdF"] - dt)
 	P["atq_t"] = max(0.0, P["atq_t"] - dt)
@@ -646,10 +704,10 @@ func _process(dt: float) -> void:
 	P["mov"] = false
 	if dlg == "" and P["pv"] > 0:
 		var v := Vector2.ZERO
-		if Input.is_key_pressed(KEY_RIGHT): v.x += 1
-		if Input.is_key_pressed(KEY_LEFT): v.x -= 1
-		if Input.is_key_pressed(KEY_DOWN): v.y += 1
-		if Input.is_key_pressed(KEY_UP): v.y -= 1
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): v.x += 1
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): v.x -= 1
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.y += 1
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v.y -= 1
 		if v != Vector2.ZERO:
 			P["mov"] = true
 			P["anim"] += dt * 10.0

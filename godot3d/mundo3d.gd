@@ -738,9 +738,9 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 		heroi_cls = cls
 		add_child(heroi)
 		pant = pp
-	var d := pp - pant
-	if d.length() > 0.001:
-		heroi_yaw = atan2(d.x, d.y)
+	var alvo_mira: Vector2 = (jogo.mira as Vector2) / float(T) - pp
+	if alvo_mira.length() > 0.15:
+		heroi_yaw = atan2(alvo_mira.x, alvo_mira.y)
 	pant = pp
 	var atq: float = P["atq_t"]
 	var al = jogo.alvo_atual
