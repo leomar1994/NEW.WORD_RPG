@@ -372,6 +372,79 @@ func _montar_particulas() -> void:
 		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
 		mm.set_instance_color(i, Color.WHITE)
 
+
+# ------------------------------------------------------------ modelos externos (.glb) opcionais
+# Se existir res://modelos/heroi_<classe>.glb ou res://modelos/mon_<id>.glb, ele substitui o modelo por primitivas.
+func _slug(t: String) -> String:
+	return t.to_lower().replace("é", "e").replace("ã", "a").replace("ç", "c").replace("á", "a").replace("í", "i").replace("ó", "o").replace("ú", "u").replace("ê", "e").replace(" ", "_")
+
+func _aabb_rec(n: Node, xf: Transform3D, acc: Array) -> void:
+	for f in n.get_children():
+		var xf2 := xf
+		if f is Node3D:
+			xf2 = xf * (f as Node3D).transform
+		if f is MeshInstance3D and (f as MeshInstance3D).mesh != null:
+			var b: AABB = xf2 * (f as MeshInstance3D).mesh.get_aabb()
+			if acc.is_empty():
+				acc.append(b)
+			else:
+				acc[0] = (acc[0] as AABB).merge(b)
+		_aabb_rec(f, xf2, acc)
+
+func _modelo_glb(caminho: String, altura: float) -> Node3D:
+	if not ResourceLoader.exists(caminho):
+		return null
+	var ps = load(caminho)
+	if not (ps is PackedScene):
+		return null
+	var inst := (ps as PackedScene).instantiate() as Node3D
+	if inst == null:
+		return null
+	var acc: Array = []
+	_aabb_rec(inst, Transform3D.IDENTITY, acc)
+	var k := 1.0
+	var centro := Vector3.ZERO
+	var base := 0.0
+	if not acc.is_empty():
+		var bb: AABB = acc[0]
+		if bb.size.y > 0.0001:
+			k = altura / bb.size.y
+		centro = bb.get_center()
+		base = bb.position.y
+	inst.scale = Vector3(k, k, k)
+	inst.position = Vector3(-centro.x * k, -base * k, -centro.z * k)
+	var env := Node3D.new()
+	env.add_child(inst)
+	env.set_meta("glb", true)
+	var aps := inst.find_children("*", "AnimationPlayer", true, false)
+	if aps.size() > 0:
+		env.set_meta("ap", aps[0])
+	var ms: Array = []
+	_coletar(env, ms)
+	env.set_meta("meshes", ms)
+	return env
+
+func _anim_glb(no: Node3D, tipo: String) -> void:
+	var ap: AnimationPlayer = no.get_meta("ap", null)
+	if ap == null:
+		return
+	var chaves := {"idle": ["idle", "stand", "breath"], "andar": ["walk", "run", "move"], "atacar": ["attack", "slash", "hit", "punch", "strike"]}
+	var alvo := ""
+	for nome in ap.get_animation_list():
+		for ch in chaves[tipo]:
+			if String(nome).to_lower().contains(ch):
+				alvo = String(nome)
+				break
+		if alvo != "":
+			break
+	if alvo == "":
+		return
+	if ap.current_animation != alvo:
+		var a := ap.get_animation(alvo)
+		if a != null and tipo != "atacar":
+			a.loop_mode = Animation.LOOP_LINEAR
+		ap.play(alvo)
+
 # ------------------------------------------------------------ modelos
 func _humano(corpo: Color, pele: Color, perna: Color, comp_robe: bool) -> Node3D:
 	var r := Node3D.new()
@@ -393,6 +466,9 @@ func _humano(corpo: Color, pele: Color, perna: Color, comp_robe: bool) -> Node3D
 	return r
 
 func _heroi_modelo(cls: String) -> Node3D:
+	var ext := _modelo_glb("res://modelos/heroi_%s.glb" % _slug(cls), 1.7)
+	if ext != null:
+		return ext
 	var c: Dictionary = Data.CLASSES[cls]
 	var cor := Color(c["cor"])
 	var metal := Color("#9aa3ad")
@@ -440,6 +516,10 @@ func _heroi_modelo(cls: String) -> Node3D:
 	return r
 
 func _monstro_modelo(id: String, M: Dictionary) -> Node3D:
+	var ext := _modelo_glb("res://modelos/mon_%s.glb" % id, 1.3)
+	if ext != null:
+		ext.name = "corpo"
+		return ext
 	var forma: String = Data.FORMA.get(id, "hum")
 	var col := Color(M["cor"]).darkened(0.1)
 	var olho := Color("#ff3a2a")
@@ -570,11 +650,16 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 	var mov: bool = P["mov"]
 	var an: float = P["anim"]
 	var sw := sin(an) * 0.75 if mov else 0.0
+	var respira := sin(Time.get_ticks_msec() / 400.0) * 0.03
+	if heroi.has_meta("glb"):
+		_anim_glb(heroi, "atacar" if atq > 0.0 else ("andar" if mov else "idle"))
+		heroi.position.y = absf(sin(an)) * 0.07 if mov else respira * 0.5
+		_overlay(heroi, float(P["dano_t"]) > 0.0)
+		return
 	(heroi.get_node("pE") as Node3D).rotation.x = sw
 	(heroi.get_node("pD") as Node3D).rotation.x = -sw
 	(heroi.get_node("bE") as Node3D).rotation.x = -sw * 0.8
 	var bd: Node3D = heroi.get_node("bD")
-	var respira := sin(Time.get_ticks_msec() / 400.0) * 0.03
 	if atq > 0.0:
 		var fr := 1.0 - atq / 0.25
 		bd.rotation.x = lerpf(-2.6, 0.5, fr)
@@ -676,7 +761,9 @@ func _monstro_pose(reg: Dictionary, m: Dictionary, mp: Vector2, pp: Vector2, dt:
 	var lung := float(m.get("atq_t", 0.0))
 	var frente := Vector3(sin(corpo.rotation.y), 0, cos(corpo.rotation.y))
 	corpo.position = frente * sin(lung / 0.22 * PI) * 0.35 * g
-	if forma == "quad":
+	if corpo.has_meta("glb"):
+		_anim_glb(corpo, "atacar" if lung > 0.0 else ("andar" if movendo else "idle"))
+	elif forma == "quad":
 		for i in 4:
 			var l: Node3D = corpo.get_node("l%d" % i)
 			l.rotation.x = sw if i % 2 == 0 else -sw
