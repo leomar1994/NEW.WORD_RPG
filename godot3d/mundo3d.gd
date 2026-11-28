@@ -786,11 +786,14 @@ func _luzes(pp: Vector2) -> void:
 		var ch: Node3D = chamas[i]
 		ch.scale = Vector3(1.0 + sin(tk * 11.0 + i) * 0.12, 1.0 + sin(tk * 8.0 + i * 2.0) * 0.18, 1.0 + sin(tk * 10.0 + i) * 0.12)
 
+var zoom_v := 13.0
+
 func _camera(pp: Vector2) -> void:
 	var sh: float = jogo.shake
 	var alvo := Vector3(pp.x, 0.6, pp.y)
 	var pitch := deg_to_rad(50.0)
-	var dist := 13.0
+	zoom_v = lerpf(zoom_v, float(jogo.zoom), 0.18)
+	var dist := zoom_v
 	var off := Vector3(0, sin(pitch), cos(pitch)) * dist
 	var tre := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * sh * 0.35
 	cam.position = alvo + off + tre

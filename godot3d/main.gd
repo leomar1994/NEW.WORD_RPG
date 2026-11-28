@@ -1,6 +1,6 @@
 extends Node2D
 # Reinos de Pixel (Godot) - etapa 1: mundo, combate D&D, missões da Guilda e mundo em expansão.
-# Controles: WASD (ou setas) mover; o mouse aponta a direção; botão esquerdo (segure) ataca/lança magia na direção do mouse; botão direito (ou Shift) defende com o escudo;
+# Controles: WASD (ou setas) mover; o mouse aponta a direção; botão esquerdo (segure) ataca/lança magia na direção do mouse; botão direito (ou Shift) defende com o escudo; I ou B abre a bolsa; roda do mouse (ou + e -) afasta/aproxima a câmera;
 # 1..9 e 0 = barra de habilidades/itens (também usam a mira); E ou clique no NPC para falar; M mapa.
 
 const T := Data.T
@@ -38,6 +38,9 @@ var hudc: Control
 var alvo_atual = null
 var mira := Vector2.ZERO        # posição do mouse no chão (em pixels do jogo)
 var ignora_clique := 0
+var bolsa := false              # inventário aberto
+var zoom := 13.0                # distância da câmera (roda do mouse, + e -)
+const ORDEM_ITENS := ["pocao", "grande", "energia"]
 
 func _ready() -> void:
 	randomize()
@@ -393,6 +396,17 @@ func _ferir(m: Dictionary, dm: int, crit := false) -> void:
 		P["xp"] += int(M["xp"])
 		P["ouro"] += o
 		_log("☠ %s derrotado: +%d XP, +%d ouro" % [M["n"], M["xp"], o], "#7bed9f")
+		var sorte := randf()
+		var drop := ""
+		if sorte < 0.18:
+			drop = "pocao"
+		elif sorte < 0.24:
+			drop = "grande"
+		elif sorte < 0.30:
+			drop = "energia"
+		if drop != "":
+			P["inv"][drop] += 1
+			_log("🎒 Achou: %s (guardado na bolsa)" % Data.ITENS[drop][0], "#f39c12")
 		if mis != null and mis["alvo"] == m["id"] and int(mis["n"]) < int(mis["qtd"]):
 			mis["n"] += 1
 			if int(mis["n"]) >= int(mis["qtd"]):
@@ -461,12 +475,39 @@ func _usar_f() -> void:
 func _usar_slot(i: int) -> void:
 	if parado or P["pv"] <= 0:
 		return
+	if bolsa:
+		var it := _bolsa_item_em(get_viewport().get_mouse_position())
+		if it != "":
+			P["barra"][i] = it
+			_log("Colocou %s no atalho %d." % [Data.ITENS[it][0], (i + 1) % 10], "#f1c40f")
+		return
 	var b: Array = P["barra"]
 	var e: String = b[i]
 	if e == "hab":
 		_usar_f()
 	elif e != "":
 		_pocao(e)
+
+# Retângulo da bolsa na tela e das linhas de item (usado pelo HUD e pelo clique).
+func bolsa_rect() -> Rect2:
+	var tam := get_viewport().get_visible_rect().size
+	var h := 96.0 + 48.0 * ORDEM_ITENS.size()
+	return Rect2(tam.x - 380.0, tam.y / 2.0 - h / 2.0 - 30.0, 360.0, h)
+
+func bolsa_linha(i: int) -> Rect2:
+	var r := bolsa_rect()
+	return Rect2(r.position.x + 12.0, r.position.y + 56.0 + 48.0 * i, r.size.x - 24.0, 42.0)
+
+func _bolsa_item_em(pos: Vector2) -> String:
+	for i in ORDEM_ITENS.size():
+		if bolsa_linha(i).has_point(pos):
+			return ORDEM_ITENS[i]
+	return ""
+
+func _bolsa_clique(pos: Vector2) -> void:
+	var it := _bolsa_item_em(pos)
+	if it != "":
+		_pocao(it)
 
 func _pocao(chave: String) -> void:
 	if parado or P["pv"] <= 0:
@@ -663,7 +704,18 @@ func seguro() -> bool:
 	return p.distance_to(Vector2(VX * T, VY * T)) < T * 3 or p.distance_to(Vector2(VX * T + T * 2, (VY - 6) * T)) < T * 3.2
 
 func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.pressed and tela == "jogo":
+		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom = clampf(zoom - 1.2, 6.0, 26.0)
+			return
+		if ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom = clampf(zoom + 1.2, 6.0, 26.0)
+			return
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		if bolsa and tela == "jogo":
+			_bolsa_clique(ev.position)
+			ignora_clique = Time.get_ticks_msec() + 300
+			return
 		_clicar(ev.position)
 		return
 	if not (ev is InputEventKey) or not ev.pressed or ev.echo:
@@ -689,16 +741,24 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_9: _usar_slot(8)
 		KEY_0: _usar_slot(9)
 		KEY_E: _falar()
+		KEY_I, KEY_B: bolsa = not bolsa
+		KEY_ESCAPE: bolsa = false
+		KEY_MINUS, KEY_KP_SUBTRACT: zoom = clampf(zoom + 1.5, 6.0, 26.0)
+		KEY_EQUAL, KEY_KP_ADD: zoom = clampf(zoom - 1.5, 6.0, 26.0)
 		KEY_M: minimapa.set("grande", not minimapa.get("grande"))
 
 func _process(dt: float) -> void:
+	# mantém o mouse dentro da janela durante o jogo (senão o clique cai fora e o ataque falha)
+	var quer := Input.MOUSE_MODE_CONFINED if (tela == "jogo" and get_window().has_focus()) else Input.MOUSE_MODE_VISIBLE
+	if Input.mouse_mode != quer:
+		Input.mouse_mode = quer
 	if tela != "jogo":
 		queue_redraw()
 		return
 	var ch := _chao(get_viewport().get_mouse_position())
 	if ch != Vector2.INF:
 		mira = ch
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and dlg == "" and Time.get_ticks_msec() > ignora_clique:
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and dlg == "" and not bolsa and Time.get_ticks_msec() > ignora_clique:
 		_usar_q()
 	P["cdA"] = max(0.0, P["cdA"] - dt)
 	P["cdF"] = max(0.0, P["cdF"] - dt)

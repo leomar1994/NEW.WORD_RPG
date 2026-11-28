@@ -104,3 +104,27 @@ func _draw() -> void:
 		draw_rect(Rect2(cx - 110, 10, 220, 10), Color("#6a5226"), false, 1.5)
 		draw_string_outline(f, Vector2(cx - 110, 36), "%s  (CA %d)" % [M["n"], M["ca"]], HORIZONTAL_ALIGNMENT_CENTER, 220, 14, 4, Color.BLACK)
 		draw_string(f, Vector2(cx - 110, 36), "%s  (CA %d)" % [M["n"], M["ca"]], HORIZONTAL_ALIGNMENT_CENTER, 220, 14, Color("#e8d9a8"))
+	if jogo.bolsa:
+		_bolsa()
+
+func _bolsa() -> void:
+	var P: Dictionary = jogo.P
+	var f := ThemeDB.fallback_font
+	var r: Rect2 = jogo.bolsa_rect()
+	draw_rect(r, Color(0.06, 0.045, 0.03, 0.96))
+	draw_rect(r, Color("#b8923a"), false, 2.5)
+	draw_string(f, Vector2(r.position.x, r.position.y + 28), "🎒 Bolsa", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color("#f1e6c0"))
+	draw_string(f, Vector2(r.position.x, r.position.y + 46), "Ouro: %d" % P["ouro"], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 13, Color("#f1c40f"))
+	var mouse := get_viewport().get_mouse_position()
+	var desc := {"pocao": "Cura 2d4+2 PV", "grande": "Cura 4d4+4 PV", "energia": "Restaura espaços de magia"}
+	for i in jogo.ORDEM_ITENS.size():
+		var chave: String = jogo.ORDEM_ITENS[i]
+		var lr: Rect2 = jogo.bolsa_linha(i)
+		var q: int = int(P["inv"][chave])
+		var hover := lr.has_point(mouse)
+		draw_rect(lr, Color("#2a2114") if hover else Color("#17120c"))
+		draw_rect(lr, Color("#6a5226"), false, 1.5)
+		draw_string(f, Vector2(lr.position.x + 10, lr.position.y + 18), Data.ITENS[chave][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#e8d9a8") if q > 0 else Color("#6a6a6a"))
+		draw_string(f, Vector2(lr.position.x + 10, lr.position.y + 35), desc[chave], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#9a8a68"))
+		draw_string(f, Vector2(lr.position.x, lr.position.y + 26), "×%d" % q, HORIZONTAL_ALIGNMENT_RIGHT, lr.size.x - 12, 18, Color("#f1e6c0") if q > 0 else Color("#6a6a6a"))
+	draw_string(f, Vector2(r.position.x, r.end.y - 14), "Clique no item para usar · passe o mouse e aperte 1–9/0 para pôr no atalho · I fecha", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color("#8a7a58"))
