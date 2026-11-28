@@ -624,10 +624,10 @@ func _tingir(no: Node3D, cor: Color) -> void:
 	for mi in no.get_meta("meshes", []):
 		var m: MeshInstance3D = mi
 		for s in m.mesh.get_surface_count():
-			var base := m.get_active_material(s)
+			var base: Material = m.get_active_material(s)
 			var nm: StandardMaterial3D
 			if base is StandardMaterial3D:
-				nm = (base as StandardMaterial3D).duplicate()
+				nm = (base as StandardMaterial3D).duplicate() as StandardMaterial3D
 			else:
 				nm = StandardMaterial3D.new()
 			print("Material do heroi: textura=", nm.albedo_texture != null)
@@ -826,14 +826,14 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 	var sw := sin(an) * 0.75 if mov else 0.0
 	var respira := sin(Time.get_ticks_msec() / 400.0) * 0.03
 	if heroi.has_meta("glb"):
-		var def: bool = P["def"]
+		var def: bool = P.get("def", false)
 		_anim_glb(heroi, "atacar" if atq > 0.0 else ("defender" if def else ("andar" if mov else "idle")), an, 1.0 - atq / 0.4, mov)
 		heroi.position.y = absf(sin(an)) * 0.06 if mov else respira * 0.5
 		_overlay(heroi, float(P["dano_t"]) > 0.0)
 		return
 	(heroi.get_node("pE") as Node3D).rotation.x = sw
 	(heroi.get_node("pD") as Node3D).rotation.x = -sw
-	(heroi.get_node("bE") as Node3D).rotation.x = -1.4 if P["def"] else -sw * 0.8
+	(heroi.get_node("bE") as Node3D).rotation.x = -1.4 if P.get("def", false) else -sw * 0.8
 	var bd: Node3D = heroi.get_node("bD")
 	if atq > 0.0:
 		var fr := 1.0 - atq / 0.4

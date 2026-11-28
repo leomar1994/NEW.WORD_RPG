@@ -400,7 +400,7 @@ func _ferir(m: Dictionary, dm: int, crit := false) -> void:
 		_subir_nivel()
 
 func _usar_q() -> void:
-	if parado or P["cdA"] > 0 or P["pv"] <= 0 or P["def"]:
+	if parado or P["cdA"] > 0 or P["pv"] <= 0 or P.get("def", false):
 		return
 	var c: Dictionary = Data.CLASSES[P["cls"]]
 	var m = _perto_mira(float(c["alc"]) + 0.4)
@@ -489,7 +489,7 @@ func _monstro_ataca(m: Dictionary) -> void:
 	m["atq_t"] = 0.22
 	var dado := randi_range(1, 20)
 	var tot: int = dado + int(M["atq"])
-	var bloq: bool = P["def"]
+	var bloq: bool = P.get("def", false)
 	if not (dado == 20 or (dado != 1 and tot >= _ca() + (4 if bloq else 0))):
 		_flutuar(Vector2(P["x"], P["y"] - 20), "🛡 Bloqueou!" if bloq else "Esquivou!", "#74b9ff")
 		return
@@ -715,7 +715,7 @@ func _process(dt: float) -> void:
 		if v != Vector2.ZERO:
 			P["mov"] = true
 			P["anim"] += dt * 10.0
-			v = v.normalized() * (60.0 if P["def"] else 110.0) * dt
+			v = v.normalized() * (60.0 if P.get("def", false) else 110.0) * dt
 			if _livre(P["x"] + v.x, P["y"]):
 				P["x"] += v.x
 			if _livre(P["x"], P["y"] + v.y):
