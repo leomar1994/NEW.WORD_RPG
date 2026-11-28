@@ -522,13 +522,13 @@ func _process(dt: float) -> void:
 func _luzes(pp: Vector2) -> void:
 	var noite: float = jogo.noite_v
 	var tk := Time.get_ticks_msec() / 1000.0
-	sol.light_energy = lerpf(0.85, 0.12, noite)
+	sol.light_energy = lerpf(0.55, 0.1, noite)
 	sol.light_color = Color(1.0, 0.93, 0.82).lerp(Color(0.45, 0.55, 1.0), noite)
-	env.ambient_light_energy = lerpf(0.75, 0.45, noite)
+	env.ambient_light_energy = lerpf(0.5, 0.4, noite)
 	env.ambient_light_color = Color(0.5, 0.46, 0.58).lerp(Color(0.16, 0.18, 0.34), noite)
 	tocha.position = Vector3(pp.x, 2.2, pp.y)
-	tocha.light_energy = 2.0 + sin(tk * 9.0) * 0.12 + sin(tk * 23.0) * 0.08
-	luz_fogo.light_energy = 2.3 + sin(tk * 7.0) * 0.3 + sin(tk * 19.0) * 0.2
+	tocha.light_energy = 1.3 + sin(tk * 9.0) * 0.1 + sin(tk * 23.0) * 0.06
+	luz_fogo.light_energy = 1.8 + sin(tk * 7.0) * 0.25 + sin(tk * 19.0) * 0.15
 	for i in chamas.size():
 		var ch: Node3D = chamas[i]
 		ch.scale = Vector3(1.0 + sin(tk * 11.0 + i) * 0.12, 1.0 + sin(tk * 8.0 + i * 2.0) * 0.18, 1.0 + sin(tk * 10.0 + i) * 0.12)
@@ -539,9 +539,9 @@ func _camera(pp: Vector2) -> void:
 	var pitch := deg_to_rad(50.0)
 	var dist := 13.0
 	var off := Vector3(0, sin(pitch), cos(pitch)) * dist
-	var tr := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * sh * 0.35
-	cam.position = alvo + off + tr
-	cam.look_at(alvo + tr, Vector3.UP)
+	var tre := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * sh * 0.35
+	cam.position = alvo + off + tre
+	cam.look_at(alvo + tre, Vector3.UP)
 
 func _virar(no: Node3D, yaw_alvo: float, dt: float, vel: float) -> void:
 	no.rotation.y = lerp_angle(no.rotation.y, yaw_alvo, clampf(dt * vel, 0.0, 1.0))
@@ -589,7 +589,6 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 
 func _monstros_atualizar(pp: Vector2, dt: float) -> void:
 	var mons: Array = jogo.mons
-	var agora := Time.get_ticks_msec()
 	for i in mons.size():
 		var m: Dictionary = mons[i]
 		var mp := Vector2(float(m["x"]), float(m["y"])) / float(T)
@@ -607,7 +606,7 @@ func _monstros_atualizar(pp: Vector2, dt: float) -> void:
 			(reg["no"] as Node3D).queue_free()
 			mnos.erase(i)
 			continue
-		_monstro_pose(reg, m, mp, pp, dt, agora)
+		_monstro_pose(reg, m, mp, pp, dt)
 
 func _criar_monstro(i: int, m: Dictionary) -> Dictionary:
 	var id: String = m["id"]
@@ -636,7 +635,7 @@ func _criar_monstro(i: int, m: Dictionary) -> Dictionary:
 	mnos[i] = reg
 	return reg
 
-func _monstro_pose(reg: Dictionary, m: Dictionary, mp: Vector2, pp: Vector2, dt: float, agora: int) -> void:
+func _monstro_pose(reg: Dictionary, m: Dictionary, mp: Vector2, pp: Vector2, dt: float) -> void:
 	var no: Node3D = reg["no"]
 	var corpo: Node3D = reg["corpo"]
 	var id: String = m["id"]

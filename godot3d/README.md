@@ -6,4 +6,4 @@ Versão 3D do jogo. A lógica é a mesma da pasta `godot/`; o desenho 2D foi tro
 Abra esta pasta no Godot 4.x (versão padrão) e aperte F5. Controles: WASD mover, Q atacar, F habilidade,
 Z/X/C poções, E falar, M mapa.
 
-Status: escrito, ainda não testado em execução.
+Status: testado no Godot 4.7.2 (vila, herói, NPCs, árvores, água, combate). Monstros 3D de perto ainda sem captura de tela.
