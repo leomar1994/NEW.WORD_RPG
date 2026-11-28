@@ -27,7 +27,7 @@ var cam: Camera2D
 var hud: Label
 var logl: Label
 var dlgl: Label
-var mini: Control
+var minimapa: Control
 var fonte: Font
 var nota := 0.0
 
@@ -48,12 +48,12 @@ func _ready() -> void:
 	dlgl = _rotulo(cl, Vector2(60, 330), 15)
 	dlgl.size = Vector2(840, 250)
 	dlgl.add_theme_color_override("font_color", Color("#ffe9a8"))
-	mini = Control.new()
-	mini.set_script(load("res://minimap.gd"))
-	mini.set("jogo", self)
-	cl.add_child(mini)
-	mini.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mini.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimapa = Control.new()
+	minimapa.set_script(load("res://minimap.gd"))
+	minimapa.set("jogo", self)
+	cl.add_child(minimapa)
+	minimapa.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	minimapa.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mostrar_menu()
 
 func _rotulo(pai: Node, pos: Vector2, tam: int) -> Label:
@@ -149,16 +149,16 @@ func acessivel(x: int, y: int) -> bool:
 			return true
 	return false
 
-func regiao_em(x: float, y: float):
+func regiao_em(x: float, y: float) -> Dictionary:
 	for r in regs:
 		var c: Vector2 = Vector2(VX, VY) + Data.SLOTS[int(r["k"])]
 		if Vector2(x - c.x, y - c.y).length() < Data.R_REG and Vector2(x - VX, y - VY).length() >= Data.R_INI - 4:
 			return r
-	return null
+	return {}
 
 func bioma_em(x: int, y: int) -> String:
-	var r = regiao_em(x, y)
-	return String(r["bioma"]) if r != null else "vale"
+	var r: Dictionary = regiao_em(x, y)
+	return String(r["bioma"]) if not r.is_empty() else "vale"
 
 func solido(tx: int, ty: int) -> bool:
 	if tx < 0 or ty < 0 or tx >= MW or ty >= MH:
@@ -286,10 +286,10 @@ func _subir_nivel() -> void:
 		_flutuar(Vector2(P["x"], P["y"] - 30), "NÍVEL %d" % P["nivel"], "#f1c40f")
 
 func _slots_max() -> int:
-	return 2 + int(P["nivel"]) / 2
+	return 2 + floori(int(P["nivel"]) / 2.0)
 
 func _prof() -> int:
-	return 2 + (int(P["nivel"]) - 1) / 4
+	return 2 + floori((int(P["nivel"]) - 1) / 4.0)
 
 func _ca() -> int:
 	return int(Data.CLASSES[P["cls"]]["ca"]) + (1 if P["casa"] else 0)
@@ -391,7 +391,7 @@ func _usar_f() -> void:
 				continue
 			var dm := Data.dados(3, 6)
 			if randi_range(1, 20) < dc - 1:
-				dm = dm / 2
+				dm = floori(dm / 2.0)
 			_ferir(o, dm)
 		return
 	var m = _perto(float(c["alc"]) + 0.4)
@@ -542,7 +542,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_X: _pocao("x")
 		KEY_C: _pocao("c")
 		KEY_E: _falar()
-		KEY_M: mini.set("grande", not mini.get("grande"))
+		KEY_M: minimapa.set("grande", not minimapa.get("grande"))
 
 func _process(dt: float) -> void:
 	if tela != "jogo":
@@ -620,11 +620,11 @@ func _process(dt: float) -> void:
 
 func _atualizar_hud() -> void:
 	var c: Dictionary = Data.CLASSES[P["cls"]]
-	var rg = regiao_em(P["x"] / T, P["y"] / T)
+	var rg: Dictionary = regiao_em(P["x"] / T, P["y"] / T)
 	var t := "%s nv %d · CA %d · ouro %d\nPV %d/%d · XP %d" % [P["cls"], P["nivel"], _ca(), P["ouro"], P["pv"], P["pvmax"], P["xp"]]
 	if int(c["slot"]) > 0:
 		t += " · espaços %d/%d" % [P["slots"], _slots_max()]
-	t += "\nQ %s · F %s%s\nZ cura %d · X cura+ %d · C energia %d\n📍 %s" % [c["arma"], c["f"], (" (%.1fs)" % P["cdF"]) if P["cdF"] > 0 else "", P["inv"]["pocao"], P["inv"]["grande"], P["inv"]["energia"], rg["nome"] if rg != null else "Vale Inicial"]
+	t += "\nQ %s · F %s%s\nZ cura %d · X cura+ %d · C energia %d\n📍 %s" % [c["arma"], c["f"], (" (%.1fs)" % P["cdF"]) if P["cdF"] > 0 else "", P["inv"]["pocao"], P["inv"]["grande"], P["inv"]["energia"], rg["nome"] if not rg.is_empty() else "Vale Inicial"]
 	if seguro():
 		t += "\n⛺ Local seguro"
 	if mis != null:
@@ -635,7 +635,7 @@ func _atualizar_hud() -> void:
 	for l in logs:
 		if agora - int(l["ts"]) < 10000:
 			ls += String(l["t"]) + "\n"
-	logl.text = ls
+	logl.text = "" if dlg != "" else ls
 
 # ===================== DESENHO =====================
 func _pessoa(pos: Vector2, c: Color, face: int) -> void:
@@ -653,7 +653,7 @@ func _draw() -> void:
 	var y0: int = max(0, int(ini.y / T))
 	var x1: int = min(MW - 1, x0 + int(tam.x / T) + 2)
 	var y1: int = min(MH - 1, y0 + int(tam.y / T) + 2)
-	var tt := int(Time.get_ticks_msec() / 600)
+	var tt := floori(Time.get_ticks_msec() / 600.0)
 	for y in range(y0, y1 + 1):
 		for x in range(x0, x1 + 1):
 			var r := Rect2(x * T, y * T, T, T)
