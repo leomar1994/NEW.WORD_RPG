@@ -530,20 +530,20 @@ func _pose_proc(no: Node3D, tipo: String, fase: float, prog: float, anda: bool =
 		# 0-0.3 preparar (braço para trás), 0.3-0.6 golpe rápido, 0.6-1 voltar
 		if prog < 0.3:
 			var e := smoothstep(0.0, 0.3, prog)
-			braco_d = lerpf(-0.6, -2.9, e)
-			antebr_d = lerpf(-0.3, -0.9, e)
+			braco_d = lerpf(-0.9, -2.7, e)
+			antebr_d = lerpf(-1.5, -1.1, e)
 			tw = lerpf(0.0, -0.6, e)
 			incl = -0.05
 		elif prog < 0.6:
 			var e2 := smoothstep(0.3, 0.6, prog)
-			braco_d = lerpf(-2.9, -0.2, e2)
-			antebr_d = lerpf(-0.9, -0.1, e2)
+			braco_d = lerpf(-2.7, -1.1, e2)
+			antebr_d = lerpf(-1.1, -0.4, e2)
 			tw = lerpf(-0.6, 0.75, e2)
 			incl = lerpf(-0.05, 0.3, e2)
 		else:
 			var e3 := smoothstep(0.6, 1.0, prog)
-			braco_d = lerpf(-0.2, -0.6, e3)
-			antebr_d = lerpf(-0.1, -0.3, e3)
+			braco_d = lerpf(-1.1, -0.9, e3)
+			antebr_d = lerpf(-0.4, -1.5, e3)
 			tw = lerpf(0.75, 0.0, e3)
 			incl = lerpf(0.3, 0.08, e3)
 		braco_e = -0.5
@@ -553,16 +553,16 @@ func _pose_proc(no: Node3D, tipo: String, fase: float, prog: float, anda: bool =
 		# escudo (braço esquerdo) levantado na frente do corpo, espada recolhida
 		braco_e = -1.35
 		antebr_e = -1.5
-		braco_d = -0.5
-		antebr_d = -0.7
+		braco_d = -0.9
+		antebr_d = -1.5
 		incl = -0.12
 		tw = 0.2
 		k_braco = 18.0
 	else:
 		braco_e = -0.5 * s * 0.8 + 0.05 * resp
 		antebr_e = -0.2
-		braco_d = 0.5 * s * 0.8 - 0.05 * resp
-		antebr_d = -0.15 - 0.05 * maxf(0.0, s)
+		braco_d = -0.9 + 0.12 * s + 0.03 * resp
+		antebr_d = -1.5 - 0.06 * s
 	_girar(no, sk, b["spine"], X, _suave(no, "sp", incl + 0.02 * resp, 14.0))
 	_girar(no, sk, b["spine1"], Y, _suave(no, "s1", tw + (-0.18 * s if andando and tipo != "atacar" else 0.0), 18.0 if tipo == "atacar" else 12.0))
 	_girar(no, sk, b["spine2"], Y, _suave(no, "s2", tw * 0.5, 18.0))
@@ -618,9 +618,8 @@ func _humano(corpo: Color, pele: Color, perna: Color, comp_robe: bool) -> Node3D
 	arma.rotation.x = -1.3
 	return r
 
-# Dá cor ao modelo importado: multiplica a textura (aço cinza) pela cor da classe e tira o brilho excessivo.
+# Ajusta o material do modelo importado: mantém a textura original e reduz o brilho.
 func _tingir(no: Node3D, cor: Color) -> void:
-	var tom := Color(0.55, 0.55, 0.55).lerp(cor, 0.6)
 	for mi in no.get_meta("meshes", []):
 		var m: MeshInstance3D = mi
 		for s in m.mesh.get_surface_count():
@@ -631,10 +630,10 @@ func _tingir(no: Node3D, cor: Color) -> void:
 			else:
 				nm = StandardMaterial3D.new()
 			print("Material do heroi: textura=", nm.albedo_texture != null)
-			nm.albedo_color = tom
-			nm.metallic = 0.25
-			nm.metallic_specular = 0.4
-			nm.roughness = 0.75
+			nm.albedo_color = Color(0.82, 0.82, 0.82)   # mantém as cores da textura, só tira o excesso de brilho
+			nm.metallic = 0.0
+			nm.metallic_specular = 0.3
+			nm.roughness = 0.85
 			nm.emission_enabled = false
 			m.set_surface_override_material(s, nm)
 
