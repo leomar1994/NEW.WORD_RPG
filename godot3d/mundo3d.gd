@@ -618,9 +618,30 @@ func _humano(corpo: Color, pele: Color, perna: Color, comp_robe: bool) -> Node3D
 	arma.rotation.x = -1.3
 	return r
 
+# Dá cor ao modelo importado: multiplica a textura (aço cinza) pela cor da classe e tira o brilho excessivo.
+func _tingir(no: Node3D, cor: Color) -> void:
+	var tom := Color(0.55, 0.55, 0.55).lerp(cor, 0.6)
+	for mi in no.get_meta("meshes", []):
+		var m: MeshInstance3D = mi
+		for s in m.mesh.get_surface_count():
+			var base := m.get_active_material(s)
+			var nm: StandardMaterial3D
+			if base is StandardMaterial3D:
+				nm = (base as StandardMaterial3D).duplicate()
+			else:
+				nm = StandardMaterial3D.new()
+			print("Material do heroi: textura=", nm.albedo_texture != null)
+			nm.albedo_color = tom
+			nm.metallic = 0.25
+			nm.metallic_specular = 0.4
+			nm.roughness = 0.75
+			nm.emission_enabled = false
+			m.set_surface_override_material(s, nm)
+
 func _heroi_modelo(cls: String) -> Node3D:
 	var ext := _modelo_glb("res://modelos/heroi_%s.glb" % _slug(cls), 1.7)
 	if ext != null:
+		_tingir(ext, Color(Data.CLASSES[cls]["cor"]))
 		return ext
 	var c: Dictionary = Data.CLASSES[cls]
 	var cor := Color(c["cor"])
