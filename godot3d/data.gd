@@ -1,0 +1,91 @@
+class_name Data
+# Dados do jogo (regras de D&D 5e simplificadas), iguais à versão web.
+
+const T := 32
+const MW := 170
+const MH := 130
+const VX := 85
+const VY := 65
+const R_INI := 30.0
+const R_REG := 24.0
+const SLOTS := [Vector2(0,-44), Vector2(44,0), Vector2(0,44), Vector2(-44,0), Vector2(31,-31), Vector2(31,31), Vector2(-31,31), Vector2(-31,-31)]
+
+const CLASSES := {
+	"Guerreiro": {"cor": "#c0392b", "pv": 10, "atr": {"for": 15, "des": 12, "con": 14, "int": 8, "sab": 10, "car": 10}, "mira": "for", "dado": 8, "alc": 1.7, "ca": 16, "arma": "Espada longa 1d8", "f": "Golpe Poderoso (+1 dado, recarga 5s)", "cd": 5.0, "slot": 0},
+	"Mago": {"cor": "#6c5ce7", "pv": 6, "atr": {"for": 8, "des": 14, "con": 12, "int": 15, "sab": 12, "car": 10}, "mira": "int", "dado": 10, "alc": 6.0, "ca": 12, "arma": "Raio de Fogo 1d10", "f": "Bola de Fogo (3d6 em área, 1 espaço)", "cd": 2.0, "slot": 1},
+	"Ladino": {"cor": "#27ae60", "pv": 8, "atr": {"for": 10, "des": 15, "con": 12, "int": 12, "sab": 10, "car": 13}, "mira": "des", "dado": 6, "alc": 1.6, "ca": 14, "arma": "Adaga 1d6 + furtivo", "f": "Ataque Furtivo (+3d6, recarga 6s)", "cd": 6.0, "slot": 0},
+	"Clérigo": {"cor": "#f1c40f", "pv": 8, "atr": {"for": 14, "des": 10, "con": 13, "int": 10, "sab": 15, "car": 12}, "mira": "for", "dado": 6, "alc": 1.7, "ca": 17, "arma": "Maça 1d6+FOR", "f": "Palavra de Cura (1d8+SAB, 1 espaço)", "cd": 1.0, "slot": 1},
+}
+
+# hp, ca, atq (bônus), dano [n, faces, fixo], xp, cor, vel, ouro [min,max], g (tamanho)
+const MON := {
+	"goblin": {"n": "Goblin", "hp": 7, "ca": 15, "atq": 4, "dano": [1,6,2], "xp": 25, "cor": "#6ab04c", "v": 2.2, "ouro": [1,6], "g": 1.0},
+	"lobo": {"n": "Lobo", "hp": 11, "ca": 13, "atq": 4, "dano": [2,4,2], "xp": 30, "cor": "#95a5a6", "v": 3.0, "ouro": [0,2], "g": 1.0},
+	"esqueleto": {"n": "Esqueleto", "hp": 13, "ca": 13, "atq": 4, "dano": [1,6,2], "xp": 40, "cor": "#ecf0f1", "v": 2.0, "ouro": [2,8], "g": 1.0},
+	"orc": {"n": "Orc", "hp": 15, "ca": 13, "atq": 5, "dano": [1,12,3], "xp": 60, "cor": "#3d8b37", "v": 2.2, "ouro": [4,12], "g": 1.0},
+	"escorpiao": {"n": "Escorpião Gigante", "hp": 20, "ca": 14, "atq": 5, "dano": [1,8,2], "xp": 70, "cor": "#d35400", "v": 2.4, "ouro": [3,10], "g": 1.0},
+	"mumia": {"n": "Múmia", "hp": 58, "ca": 11, "atq": 5, "dano": [2,6,3], "xp": 200, "cor": "#c9b37a", "v": 1.6, "ouro": [10,30], "g": 1.4},
+	"lobo_gelo": {"n": "Lobo do Gelo", "hp": 22, "ca": 13, "atq": 5, "dano": [2,4,2], "xp": 75, "cor": "#aee6ff", "v": 3.0, "ouro": [2,8], "g": 1.0},
+	"yeti": {"n": "Yeti", "hp": 51, "ca": 12, "atq": 7, "dano": [1,6,4], "xp": 250, "cor": "#dfe6e9", "v": 2.0, "ouro": [10,30], "g": 1.5},
+	"lagarto": {"n": "Lagarto-Pântano", "hp": 19, "ca": 12, "atq": 4, "dano": [1,6,2], "xp": 60, "cor": "#4b7f52", "v": 2.2, "ouro": [2,8], "g": 1.0},
+	"tronco": {"n": "Tronco Vivo", "hp": 59, "ca": 12, "atq": 6, "dano": [2,6,4], "xp": 220, "cor": "#6e4b2a", "v": 1.6, "ouro": [8,25], "g": 1.5},
+	"aranha": {"n": "Aranha Gigante", "hp": 26, "ca": 14, "atq": 5, "dano": [1,8,3], "xp": 90, "cor": "#2d1f3d", "v": 2.6, "ouro": [3,12], "g": 1.0},
+	"ogro": {"n": "Ogro", "hp": 59, "ca": 11, "atq": 6, "dano": [2,8,4], "xp": 140, "cor": "#b8860b", "v": 1.7, "ouro": [10,30], "g": 1.5},
+	"espectro": {"n": "Espectro", "hp": 22, "ca": 12, "atq": 6, "dano": [2,6,3], "xp": 150, "cor": "#a29bfe", "v": 2.4, "ouro": [5,15], "g": 1.0},
+	"golem": {"n": "Golem de Pedra", "hp": 93, "ca": 17, "atq": 8, "dano": [3,8,4], "xp": 450, "cor": "#7f8c8d", "v": 1.4, "ouro": [25,60], "g": 1.7},
+	"elemental": {"n": "Elemental de Fogo", "hp": 90, "ca": 15, "atq": 7, "dano": [3,6,4], "xp": 400, "cor": "#e74c3c", "v": 2.0, "ouro": [20,50], "g": 1.6},
+	"troll": {"n": "Troll", "hp": 84, "ca": 15, "atq": 7, "dano": [2,6,4], "xp": 300, "cor": "#16a085", "v": 2.0, "ouro": [20,50], "g": 1.5},
+}
+
+const POOL := {
+	"vale": ["goblin", "lobo", "esqueleto", "orc"],
+	"deserto": ["escorpiao", "mumia", "esqueleto"],
+	"neve": ["lobo_gelo", "yeti", "orc"],
+	"pantano": ["lagarto", "tronco", "goblin"],
+	"sombria": ["aranha", "ogro", "lobo"],
+	"ruinas": ["espectro", "golem", "esqueleto"],
+	"vulcao": ["elemental", "troll", "ogro"],
+}
+
+const BIOMAS := {"deserto": "Deserto", "neve": "Terras Geladas", "pantano": "Pântano", "sombria": "Floresta Sombria", "ruinas": "Ruínas Antigas", "vulcao": "Terras Vulcânicas"}
+const NOMES := {
+	"deserto": ["Dunas de Ahmar", "Sertão de Cobre", "Mar de Areia Rubra"],
+	"neve": ["Cumes de Vidro", "Planície Branca", "Geleira de Skald"],
+	"pantano": ["Brejo das Névoas", "Charco Podre", "Lamaçal de Morwen"],
+	"sombria": ["Mata dos Sussurros", "Bosque Eterno", "Selva de Ébano"],
+	"ruinas": ["Ruínas de Aurelion", "Cidade Esquecida", "Templos Partidos"],
+	"vulcao": ["Cinzal de Karth", "Forja do Dragão", "Vale de Brasas"],
+}
+const ORDEM_BIOMAS := ["deserto", "pantano", "neve", "sombria", "ruinas", "vulcao", "deserto", "neve"]
+
+# tiles: 0 grama, 1 floresta, 2 água, 3 areia, 4 caminho, 5 chão da vila, 6 parede
+const PAL := {
+	"vale": ["#4a8f3c", "#2d5a27", "#2f6bb5", "#d9c58a", "#a98b5a", "#8c7f6a", "#6b4c3a"],
+	"deserto": ["#d8b46a", "#a98b3c", "#3a86b5", "#ecd9a0", "#b4915a", "#8c7f6a", "#6b4c3a"],
+	"neve": ["#e8f1f5", "#8fb3c4", "#5a8fbf", "#f4f9fb", "#b9c4cc", "#8c7f6a", "#6b4c3a"],
+	"pantano": ["#4c6b3a", "#2b4a2a", "#3d5f4a", "#8a8a52", "#7a6a45", "#8c7f6a", "#6b4c3a"],
+	"sombria": ["#2f5a3a", "#14301f", "#234a6a", "#6b6a4a", "#5a4a3a", "#8c7f6a", "#6b4c3a"],
+	"ruinas": ["#8a8a7a", "#5a6a5a", "#3a6a8a", "#b0a890", "#9a9080", "#8c7f6a", "#6b4c3a"],
+	"vulcao": ["#4a3a3a", "#2a1f1f", "#e2571e", "#6a5a52", "#7a4a3a", "#8c7f6a", "#6b4c3a"],
+}
+
+const XPN := [0, 100, 250, 500, 900, 1400, 2100, 3000, 4200, 5600, 99999]
+const ITENS := {"pocao": ["Poção de Cura", 25], "grande": ["Poção de Cura Maior", 70], "energia": ["Poção de Energia (espaços)", 40]}
+
+# casas: x, y, largura, altura, nome
+const CASAS := [
+	[VX - 7, VY - 5, 4, 3, "Ferreiro"], [VX + 4, VY - 5, 4, 3, "Mercador"], [VX - 7, VY + 3, 4, 3, "Casa"],
+	[VX + 4, VY + 3, 4, 3, "Sua casa"], [VX - 2, VY - 8, 5, 3, "Templo"], [VX - 2, VY + 5, 5, 3, "Guilda"],
+]
+
+static func modv(v: int) -> int:
+	return int(floor((v - 10) / 2.0))
+
+static func dados(n: int, faces: int) -> int:
+	var s := 0
+	for i in n:
+		s += randi_range(1, faces)
+	return s
+
+# forma do desenho de cada monstro (hum = humanoide)
+const FORMA := {"lobo": "quad", "lobo_gelo": "quad", "aranha": "aranha", "escorpiao": "aranha", "esqueleto": "esq", "espectro": "fantasma"}

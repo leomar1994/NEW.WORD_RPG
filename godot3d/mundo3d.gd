@@ -1,0 +1,781 @@
+extends Node3D
+# Mundo 3D de Reinos de Pixel. Lê o estado do jogo (main.gd) e mantém os nós 3D.
+# Tudo é feito com formas primitivas, luzes e sombras (sem arquivos de arte).
+# 1 unidade 3D = 1 tile (= Data.T pixels da lógica do jogo).
+
+const T := Data.T
+const MW := Data.MW
+const MH := Data.MH
+const VX := Data.VX
+const VY := Data.VY
+
+var jogo = null
+var cam: Camera3D
+var sol: DirectionalLight3D
+var env: Environment
+var tocha: OmniLight3D
+var luz_fogo: OmniLight3D
+var raiz_mapa: Node3D = null
+var chamas: Array = []
+var casas: Array = []
+var heroi: Node3D = null
+var heroi_cls := ""
+var heroi_yaw := 0.0
+var pant := Vector2.ZERO
+var mnos: Dictionary = {}
+var npcs: Dictionary = {}
+var etiquetas: Array = []
+var part_mm: MultiMeshInstance3D
+var mats: Dictionary = {}
+var mat_flash: StandardMaterial3D
+var mat_vc: StandardMaterial3D
+var chave_mapa := ""
+
+# ------------------------------------------------------------ preparação
+func _ready() -> void:
+	env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.03, 0.025, 0.06)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.45, 0.42, 0.55)
+	env.ambient_light_energy = 0.7
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.05, 0.05, 0.1)
+	env.fog_density = 0.014
+	env.glow_enabled = true
+	env.glow_intensity = 0.7
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	sol = DirectionalLight3D.new()
+	sol.rotation_degrees = Vector3(-58, -35, 0)
+	sol.shadow_enabled = true
+	sol.directional_shadow_max_distance = 45.0
+	add_child(sol)
+	tocha = OmniLight3D.new()
+	tocha.omni_range = 11.0
+	tocha.light_color = Color(1.0, 0.78, 0.5)
+	tocha.light_energy = 2.0
+	tocha.shadow_enabled = true
+	add_child(tocha)
+	luz_fogo = OmniLight3D.new()
+	luz_fogo.omni_range = 9.0
+	luz_fogo.light_color = Color(1.0, 0.55, 0.2)
+	luz_fogo.light_energy = 2.4
+	luz_fogo.position = Vector3(VX, 1.3, VY)
+	add_child(luz_fogo)
+	cam = Camera3D.new()
+	cam.fov = 38.0
+	cam.far = 140.0
+	add_child(cam)
+	cam.current = true
+	mat_vc = StandardMaterial3D.new()
+	mat_vc.vertex_color_use_as_albedo = true
+	mat_vc.roughness = 0.92
+	mat_flash = StandardMaterial3D.new()
+	mat_flash.albedo_color = Color(1, 1, 1, 0.55)
+	mat_flash.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat_flash.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_montar_fogueira()
+	_montar_particulas()
+
+# ------------------------------------------------------------ materiais e primitivas
+func _mat(c: Color, emis: float = 0.0, rug: float = 0.85) -> StandardMaterial3D:
+	var k := "%s_%s_%s" % [c.to_html(true), emis, rug]
+	if mats.has(k):
+		return mats[k]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rug
+	if emis > 0.0:
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = emis
+	if c.a < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mats[k] = m
+	return m
+
+func _mi(pai: Node3D, mesh: Mesh, pos: Vector3, c: Color, emis: float = 0.0) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.position = pos
+	m.material_override = _mat(c, emis)
+	pai.add_child(m)
+	return m
+
+func _caixa(pai: Node3D, tam: Vector3, pos: Vector3, c: Color, emis: float = 0.0) -> MeshInstance3D:
+	var b := BoxMesh.new()
+	b.size = tam
+	return _mi(pai, b, pos, c, emis)
+
+func _esf(pai: Node3D, r: float, pos: Vector3, c: Color, emis: float = 0.0) -> MeshInstance3D:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = 14
+	s.rings = 7
+	return _mi(pai, s, pos, c, emis)
+
+func _cil(pai: Node3D, rt: float, rb: float, h: float, pos: Vector3, c: Color, emis: float = 0.0) -> MeshInstance3D:
+	var s := CylinderMesh.new()
+	s.top_radius = rt
+	s.bottom_radius = rb
+	s.height = h
+	s.radial_segments = 12
+	return _mi(pai, s, pos, c, emis)
+
+func _pivo(pai: Node3D, nome: String, pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.name = nome
+	n.position = pos
+	pai.add_child(n)
+	return n
+
+func _quad(tam: Vector2, c: Color, prio: int) -> MeshInstance3D:
+	var q := QuadMesh.new()
+	q.size = tam
+	var m := MeshInstance3D.new()
+	m.mesh = q
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.albedo_color = c
+	mt.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mt.billboard_keep_scale = true
+	mt.no_depth_test = true
+	mt.render_priority = prio
+	if c.a < 1.0:
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.material_override = mt
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return m
+
+func _barra(larg: float) -> Node3D:
+	var b := Node3D.new()
+	var f := _quad(Vector2(larg + 0.06, 0.14), Color(0, 0, 0, 0.85), 1)
+	f.name = "fundo"
+	b.add_child(f)
+	var v := _quad(Vector2(larg, 0.09), Color(0.78, 0.1, 0.1), 2)
+	v.name = "vida"
+	b.add_child(v)
+	b.set_meta("larg", larg)
+	return b
+
+func _barra_set(b: Node3D, frac: float) -> void:
+	var larg: float = b.get_meta("larg")
+	frac = clampf(frac, 0.0, 1.0)
+	var v: Node3D = b.get_node("vida")
+	v.scale = Vector3(maxf(frac, 0.001), 1, 1)
+	v.position.x = -larg * (1.0 - frac) / 2.0
+
+func _etiqueta(texto: String, tam: int, c: Color) -> Label3D:
+	var l := Label3D.new()
+	l.text = texto
+	l.font_size = tam
+	l.pixel_size = 0.008
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.modulate = c
+	l.outline_size = 10
+	l.outline_modulate = Color(0, 0, 0, 1)
+	return l
+
+func _coletar(no: Node, saida: Array) -> void:
+	for f in no.get_children():
+		if f is MeshInstance3D:
+			saida.append(f)
+		_coletar(f, saida)
+
+func _overlay(no: Node3D, ativo: bool) -> void:
+	var ms: Array = no.get_meta("meshes", [])
+	for m in ms:
+		(m as MeshInstance3D).material_overlay = mat_flash if ativo else null
+
+# ------------------------------------------------------------ mapa (terreno, árvores, casas)
+func _mm(mesh: Mesh, tfs: Array, cols: Array, sombra: bool) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = tfs.size()
+	for i in tfs.size():
+		mm.set_instance_transform(i, tfs[i])
+		mm.set_instance_color(i, cols[i])
+	var inst := MultiMeshInstance3D.new()
+	inst.multimesh = mm
+	inst.material_override = mat_vc
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if sombra else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return inst
+
+func _checar_mapa() -> void:
+	var regs: Array = jogo.regs
+	var mp: Array = jogo.mapa
+	var ch := "%s_%d_%d" % [str(jogo.wseed), regs.size(), mp.size()]
+	if ch == chave_mapa:
+		return
+	chave_mapa = ch
+	_montar_mapa()
+
+func _montar_mapa() -> void:
+	if raiz_mapa != null:
+		raiz_mapa.queue_free()
+	raiz_mapa = Node3D.new()
+	add_child(raiz_mapa)
+	var mapa: Array = jogo.mapa
+	var tf: Array = []
+	var cores: Array = []
+	var arv: Array = []
+	for y in MH:
+		for x in MW:
+			var h: int = ((x * 73856093) ^ (y * 19349663)) & 255
+			var topo := 0.0
+			var c := Color.BLACK
+			if not jogo.acessivel(x, y):
+				c = Color(0.02, 0.018, 0.035)
+				topo = 1.6 + float(h % 5) * 0.2
+			else:
+				var t: int = mapa[y][x]
+				var bm: String = jogo.bioma_em(x, y)
+				var pal: Array = Data.PAL[bm]
+				c = Color(pal[0] if t == 1 else pal[t]).darkened(float(h) / 255.0 * 0.22)
+				if t == 2:
+					topo = -0.3
+				elif t == 4:
+					topo = 0.12
+				elif t == 5:
+					topo = 0.02
+				else:
+					topo = float(h % 7) * 0.006
+				if t == 1:
+					arv.append([x, y, h, Color(pal[1])])
+			var alt := topo + 1.0
+			tf.append(Transform3D(Basis.from_scale(Vector3(1.0, alt, 1.0)), Vector3(x + 0.5, topo - alt / 2.0, y + 0.5)))
+			cores.append(c)
+	var caixa := BoxMesh.new()
+	caixa.size = Vector3(1, 1, 1)
+	raiz_mapa.add_child(_mm(caixa, tf, cores, false))
+	# árvores: tronco + duas copas cônicas
+	var tr := CylinderMesh.new()
+	tr.top_radius = 0.08
+	tr.bottom_radius = 0.12
+	tr.height = 0.8
+	tr.radial_segments = 8
+	var cp := CylinderMesh.new()
+	cp.top_radius = 0.0
+	cp.bottom_radius = 0.5
+	cp.height = 1.0
+	cp.radial_segments = 8
+	var tf_t: Array = []
+	var cr_t: Array = []
+	var tf_c: Array = []
+	var cr_c: Array = []
+	for a in arv:
+		var ax: int = a[0]
+		var ay: int = a[1]
+		var h2: int = a[2]
+		var col: Color = a[3]
+		var jx := (float(h2 % 13) / 13.0 - 0.5) * 0.3
+		var jz := (float(floori(h2 / 3.0) % 11) / 11.0 - 0.5) * 0.3
+		var s := 0.8 + float(h2 % 5) * 0.1
+		var base := Vector3(ax + 0.5 + jx, 0.0, ay + 0.5 + jz)
+		tf_t.append(Transform3D(Basis.from_scale(Vector3(s, s, s)), base + Vector3(0, 0.4 * s, 0)))
+		cr_t.append(Color("#4a2f1a"))
+		var cc := col.darkened(float(h2 % 4) * 0.06)
+		tf_c.append(Transform3D(Basis.from_scale(Vector3(s, s, s)), base + Vector3(0, 1.1 * s, 0)))
+		cr_c.append(cc)
+		tf_c.append(Transform3D(Basis.from_scale(Vector3(s * 0.7, s * 0.7, s * 0.7)), base + Vector3(0, 1.65 * s, 0)))
+		cr_c.append(cc.lightened(0.08))
+	raiz_mapa.add_child(_mm(tr, tf_t, cr_t, true))
+	raiz_mapa.add_child(_mm(cp, tf_c, cr_c, true))
+	_montar_casas()
+
+func _montar_casas() -> void:
+	casas.clear()
+	for c in Data.CASAS:
+		var cx: float = float(c[0])
+		var cy: float = float(c[1])
+		var w: float = float(c[2])
+		var h: float = float(c[3])
+		var nome: String = c[4]
+		var parede := Color("#6a4a3a")
+		var telha := Color("#6b2420")
+		if nome == "Templo":
+			parede = Color("#b8b0a0")
+			telha = Color("#3a4a66")
+		elif nome == "Guilda":
+			parede = Color("#8a6a3a")
+			telha = Color("#6a3a14")
+		var no := Node3D.new()
+		raiz_mapa.add_child(no)
+		var mats_casa: Array = []
+		var mp := StandardMaterial3D.new()
+		mp.albedo_color = parede
+		mp.roughness = 0.9
+		mp.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var mt := StandardMaterial3D.new()
+		mt.albedo_color = telha
+		mt.roughness = 0.8
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mats_casa.append(mp)
+		mats_casa.append(mt)
+		var pa := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(w, 1.3, h)
+		pa.mesh = bm
+		pa.position = Vector3(cx + w / 2.0, 0.65, cy + h / 2.0)
+		pa.material_override = mp
+		no.add_child(pa)
+		var te := MeshInstance3D.new()
+		var pr := PrismMesh.new()
+		pr.size = Vector3(w + 0.5, 0.9, h + 0.5)
+		te.mesh = pr
+		te.position = Vector3(cx + w / 2.0, 1.3 + 0.45, cy + h / 2.0)
+		te.material_override = mt
+		no.add_child(te)
+		_caixa(no, Vector3(0.9, 1.0, 0.08), Vector3(cx + w / 2.0, 0.5, cy + h + 0.02), Color("#1c1008"))
+		for dx in [-1.3, 1.3]:
+			if absf(dx) < w / 2.0:
+				_caixa(no, Vector3(0.35, 0.35, 0.06), Vector3(cx + w / 2.0 + dx, 0.8, cy + h + 0.02), Color("#ffc060"), 1.6)
+		var et := _etiqueta(nome, 40, Color("#e8d9a8"))
+		et.position = Vector3(cx + w / 2.0, 2.5, cy + h * 0.5)
+		no.add_child(et)
+		casas.append({"mats": mats_casa, "x": cx, "y": cy, "w": w, "h": h})
+
+func _montar_fogueira() -> void:
+	var f := Node3D.new()
+	f.position = Vector3(VX, 0, VY)
+	add_child(f)
+	for i in 3:
+		var t := _cil(f, 0.07, 0.07, 0.9, Vector3(0, 0.12, 0), Color("#3a2410"))
+		t.rotation = Vector3(PI / 2.0, float(i) * 1.05, 0)
+	var cores := [Color("#c0481a"), Color("#e67e22"), Color("#f6d35a")]
+	for i in 3:
+		var ch := _cil(f, 0.0, 0.28 - i * 0.07, 0.9 - i * 0.2, Vector3(0, 0.55 + i * 0.05, 0), cores[i], 2.2)
+		ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		chamas.append(ch)
+
+func _montar_particulas() -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var b := BoxMesh.new()
+	b.size = Vector3(0.09, 0.09, 0.09)
+	mm.mesh = b
+	mm.instance_count = 300
+	part_mm = MultiMeshInstance3D.new()
+	part_mm.multimesh = mm
+	part_mm.material_override = mat_vc
+	part_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(part_mm)
+	for i in 300:
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
+		mm.set_instance_color(i, Color.WHITE)
+
+# ------------------------------------------------------------ modelos
+func _humano(corpo: Color, pele: Color, perna: Color, comp_robe: bool) -> Node3D:
+	var r := Node3D.new()
+	var pe := _pivo(r, "pE", Vector3(-0.1, 0.5, 0))
+	_caixa(pe, Vector3(0.15, 0.5, 0.15), Vector3(0, -0.25, 0), perna)
+	var pd := _pivo(r, "pD", Vector3(0.1, 0.5, 0))
+	_caixa(pd, Vector3(0.15, 0.5, 0.15), Vector3(0, -0.25, 0), perna)
+	_caixa(r, Vector3(0.42, 0.5, 0.25), Vector3(0, 0.78, 0), corpo)
+	_caixa(r, Vector3(0.44, 0.07, 0.27), Vector3(0, 0.56, 0), Color("#3b2a1a"))
+	if comp_robe:
+		_caixa(r, Vector3(0.46, 0.45, 0.3), Vector3(0, 0.42, 0), corpo.darkened(0.15))
+	_esf(r, 0.15, Vector3(0, 1.18, 0), pele)
+	var be := _pivo(r, "bE", Vector3(-0.28, 1.0, 0))
+	_caixa(be, Vector3(0.11, 0.45, 0.11), Vector3(0, -0.2, 0), corpo.darkened(0.1))
+	var bd := _pivo(r, "bD", Vector3(0.28, 1.0, 0))
+	_caixa(bd, Vector3(0.11, 0.45, 0.11), Vector3(0, -0.2, 0), corpo.darkened(0.1))
+	var arma := _pivo(bd, "arma", Vector3(0, -0.42, 0))
+	arma.rotation.x = -1.3
+	return r
+
+func _heroi_modelo(cls: String) -> Node3D:
+	var c: Dictionary = Data.CLASSES[cls]
+	var cor := Color(c["cor"])
+	var metal := Color("#9aa3ad")
+	var pele := Color("#e0b690")
+	var r := _humano(cor, pele, cor.darkened(0.5), cls == "Mago" or cls == "Clérigo")
+	var bd: Node3D = r.get_node("bD")
+	var be: Node3D = r.get_node("bE")
+	var arma: Node3D = bd.get_node("arma")
+	match cls:
+		"Guerreiro":
+			_caixa(r, Vector3(0.34, 0.2, 0.34), Vector3(0, 1.3, 0), metal)
+			_caixa(r, Vector3(0.05, 0.22, 0.24), Vector3(0, 1.47, 0), Color("#a82020"))
+			_caixa(r, Vector3(0.18, 0.1, 0.22), Vector3(-0.3, 1.06, 0), metal)
+			_caixa(r, Vector3(0.18, 0.1, 0.22), Vector3(0.3, 1.06, 0), metal)
+			_caixa(arma, Vector3(0.07, 0.75, 0.035), Vector3(0, -0.4, 0), Color("#d0d8e0"))
+			_caixa(arma, Vector3(0.24, 0.05, 0.08), Vector3(0, -0.04, 0), Color("#d8b24a"))
+			_caixa(be, Vector3(0.05, 0.4, 0.34), Vector3(-0.1, -0.25, 0.05), Color("#7a5a3a"))
+		"Mago":
+			_cil(r, 0.0, 0.26, 0.5, Vector3(0, 1.5, 0), cor.darkened(0.1))
+			_cil(r, 0.3, 0.3, 0.04, Vector3(0, 1.3, 0), cor.darkened(0.2))
+			_caixa(r, Vector3(0.2, 0.18, 0.05), Vector3(0, 1.1, 0.13), Color("#d8d8d8"))
+			arma.rotation.x = 0.0
+			_cil(arma, 0.025, 0.025, 1.5, Vector3(0, 0.25, 0), Color("#5a3a1a"))
+			_esf(arma, 0.09, Vector3(0, 1.05, 0), Color("#9b6bff"), 3.0)
+		"Ladino":
+			_caixa(r, Vector3(0.38, 0.16, 0.38), Vector3(0, 1.3, -0.01), cor.darkened(0.4))
+			_caixa(r, Vector3(0.42, 0.75, 0.06), Vector3(0, 0.85, -0.17), cor.darkened(0.5))
+			_caixa(r, Vector3(0.3, 0.07, 0.04), Vector3(0, 1.2, 0.14), Color.BLACK)
+			_caixa(arma, Vector3(0.04, 0.4, 0.03), Vector3(0, -0.2, 0), Color("#d0d8e0"))
+			var ae: Node3D = _pivo(be, "arma", Vector3(0, -0.42, 0))
+			ae.rotation.x = -1.3
+			_caixa(ae, Vector3(0.04, 0.4, 0.03), Vector3(0, -0.2, 0), Color("#d0d8e0"))
+		"Clérigo":
+			var tor := TorusMesh.new()
+			tor.inner_radius = 0.16
+			tor.outer_radius = 0.22
+			var halo := _mi(r, tor, Vector3(0, 1.55, 0), Color("#ffd86a"), 3.0)
+			halo.name = "halo"
+			_caixa(r, Vector3(0.44, 0.1, 0.28), Vector3(0, 0.62, 0), Color("#d8c27a"))
+			_cil(arma, 0.03, 0.03, 0.8, Vector3(0, -0.15, 0), Color("#6a4a2a"))
+			_esf(arma, 0.1, Vector3(0, -0.6, 0), metal)
+	var ms: Array = []
+	_coletar(r, ms)
+	r.set_meta("meshes", ms)
+	return r
+
+func _monstro_modelo(id: String, M: Dictionary) -> Node3D:
+	var forma: String = Data.FORMA.get(id, "hum")
+	var col := Color(M["cor"]).darkened(0.1)
+	var olho := Color("#ff3a2a")
+	var corpo: Node3D
+	if forma == "quad":
+		corpo = Node3D.new()
+		_caixa(corpo, Vector3(0.5, 0.4, 1.0), Vector3(0, 0.55, 0), col)
+		_caixa(corpo, Vector3(0.34, 0.3, 0.36), Vector3(0, 0.7, 0.62), col.lightened(0.05))
+		_caixa(corpo, Vector3(0.18, 0.14, 0.22), Vector3(0, 0.62, 0.86), col.darkened(0.1))
+		_caixa(corpo, Vector3(0.08, 0.14, 0.06), Vector3(-0.1, 0.9, 0.55), col)
+		_caixa(corpo, Vector3(0.08, 0.14, 0.06), Vector3(0.1, 0.9, 0.55), col)
+		_caixa(corpo, Vector3(0.1, 0.07, 0.04), Vector3(-0.09, 0.76, 0.8), olho, 3.0)
+		_caixa(corpo, Vector3(0.1, 0.07, 0.04), Vector3(0.09, 0.76, 0.8), olho, 3.0)
+		var cauda := _pivo(corpo, "cauda", Vector3(0, 0.65, -0.5))
+		cauda.rotation.x = 0.7
+		_caixa(cauda, Vector3(0.09, 0.09, 0.5), Vector3(0, 0, -0.25), col.darkened(0.1))
+		var i := 0
+		for sx in [-0.17, 0.17]:
+			for sz in [-0.35, 0.35]:
+				var p := _pivo(corpo, "l%d" % i, Vector3(sx, 0.36, sz))
+				_caixa(p, Vector3(0.1, 0.4, 0.1), Vector3(0, -0.18, 0), col.darkened(0.3))
+				i += 1
+	elif forma == "aranha":
+		corpo = Node3D.new()
+		var ab := _esf(corpo, 0.32, Vector3(0, 0.4, -0.1), col)
+		ab.scale = Vector3(1.0, 0.75, 1.25)
+		_esf(corpo, 0.2, Vector3(0, 0.42, 0.3), col.lightened(0.1))
+		_caixa(corpo, Vector3(0.07, 0.07, 0.04), Vector3(-0.07, 0.48, 0.48), olho, 3.0)
+		_caixa(corpo, Vector3(0.07, 0.07, 0.04), Vector3(0.07, 0.48, 0.48), olho, 3.0)
+		for i in 4:
+			for lado in [-1.0, 1.0]:
+				var p := _pivo(corpo, "l%d_%d" % [i, int(lado)], Vector3(0.2 * lado, 0.4, 0.3 - i * 0.2))
+				p.rotation = Vector3(0, (float(i) - 1.5) * 0.35 * lado, -0.6 * lado)
+				_caixa(p, Vector3(0.55, 0.05, 0.05), Vector3(0.27 * lado, 0, 0), col.darkened(0.3))
+	elif forma == "fantasma":
+		corpo = Node3D.new()
+		var fa := Color(col.r, col.g, col.b, 0.62)
+		_cil(corpo, 0.2, 0.4, 0.95, Vector3(0, 0.85, 0), fa, 0.6)
+		_esf(corpo, 0.23, Vector3(0, 1.4, 0), fa, 0.6)
+		_caixa(corpo, Vector3(0.1, 0.12, 0.05), Vector3(-0.09, 1.42, 0.2), Color("#c0f0ff"), 4.0)
+		_caixa(corpo, Vector3(0.1, 0.12, 0.05), Vector3(0.09, 1.42, 0.2), Color("#c0f0ff"), 4.0)
+	else:
+		var osso := forma == "esq"
+		corpo = _humano(col, col.lightened(0.1) if not osso else Color("#e8e4d4"), col.darkened(0.3), false)
+		if osso:
+			for k in 3:
+				_caixa(corpo, Vector3(0.44, 0.03, 0.27), Vector3(0, 0.66 + k * 0.1, 0), Color(0.1, 0.1, 0.12))
+			_caixa(corpo, Vector3(0.07, 0.08, 0.05), Vector3(-0.06, 1.2, 0.13), Color.BLACK)
+			_caixa(corpo, Vector3(0.07, 0.08, 0.05), Vector3(0.06, 1.2, 0.13), Color.BLACK)
+		_caixa(corpo, Vector3(0.07, 0.06, 0.04), Vector3(-0.06, 1.2, 0.14), olho, 3.0)
+		_caixa(corpo, Vector3(0.07, 0.06, 0.04), Vector3(0.06, 1.2, 0.14), olho, 3.0)
+		var bd: Node3D = corpo.get_node("bD")
+		var ar: Node3D = bd.get_node("arma")
+		if id in ["orc", "ogro", "troll", "goblin"]:
+			_cil(ar, 0.04, 0.09, 0.7, Vector3(0, -0.3, 0), Color("#6a4a2a"))
+		elif osso:
+			_caixa(ar, Vector3(0.06, 0.6, 0.03), Vector3(0, -0.3, 0), Color("#8a8a8a"))
+	corpo.name = "corpo"
+	return corpo
+
+# ------------------------------------------------------------ atualização por quadro
+func _process(dt: float) -> void:
+	if jogo == null:
+		return
+	var ativo: bool = jogo.tela == "jogo"
+	visible = ativo
+	if not ativo:
+		return
+	_checar_mapa()
+	var P: Dictionary = jogo.P
+	var pp := Vector2(float(P["x"]), float(P["y"])) / float(T)
+	_luzes(pp)
+	_camera(pp)
+	_heroi_atualizar(pp, dt)
+	_monstros_atualizar(pp, dt)
+	_npcs_atualizar()
+	_casas_atualizar(pp, dt)
+	_efeitos()
+
+func _luzes(pp: Vector2) -> void:
+	var noite: float = jogo.noite_v
+	var tk := Time.get_ticks_msec() / 1000.0
+	sol.light_energy = lerpf(0.85, 0.12, noite)
+	sol.light_color = Color(1.0, 0.93, 0.82).lerp(Color(0.45, 0.55, 1.0), noite)
+	env.ambient_light_energy = lerpf(0.75, 0.45, noite)
+	env.ambient_light_color = Color(0.5, 0.46, 0.58).lerp(Color(0.16, 0.18, 0.34), noite)
+	tocha.position = Vector3(pp.x, 2.2, pp.y)
+	tocha.light_energy = 2.0 + sin(tk * 9.0) * 0.12 + sin(tk * 23.0) * 0.08
+	luz_fogo.light_energy = 2.3 + sin(tk * 7.0) * 0.3 + sin(tk * 19.0) * 0.2
+	for i in chamas.size():
+		var ch: Node3D = chamas[i]
+		ch.scale = Vector3(1.0 + sin(tk * 11.0 + i) * 0.12, 1.0 + sin(tk * 8.0 + i * 2.0) * 0.18, 1.0 + sin(tk * 10.0 + i) * 0.12)
+
+func _camera(pp: Vector2) -> void:
+	var sh: float = jogo.shake
+	var alvo := Vector3(pp.x, 0.6, pp.y)
+	var pitch := deg_to_rad(50.0)
+	var dist := 13.0
+	var off := Vector3(0, sin(pitch), cos(pitch)) * dist
+	var tr := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * sh * 0.35
+	cam.position = alvo + off + tr
+	cam.look_at(alvo + tr, Vector3.UP)
+
+func _virar(no: Node3D, yaw_alvo: float, dt: float, vel: float) -> void:
+	no.rotation.y = lerp_angle(no.rotation.y, yaw_alvo, clampf(dt * vel, 0.0, 1.0))
+
+func _heroi_atualizar(pp: Vector2, dt: float) -> void:
+	var P: Dictionary = jogo.P
+	var cls: String = P["cls"]
+	if heroi == null or heroi_cls != cls:
+		if heroi != null:
+			heroi.queue_free()
+		heroi = _heroi_modelo(cls)
+		heroi_cls = cls
+		add_child(heroi)
+		pant = pp
+	var d := pp - pant
+	if d.length() > 0.001:
+		heroi_yaw = atan2(d.x, d.y)
+	pant = pp
+	var atq: float = P["atq_t"]
+	var al = jogo.alvo_atual
+	if atq > 0.0 and al != null:
+		var dv := Vector2(float(al["x"]), float(al["y"])) / float(T) - pp
+		heroi_yaw = atan2(dv.x, dv.y)
+	heroi.position = Vector3(pp.x, 0, pp.y)
+	_virar(heroi, heroi_yaw, dt, 14.0)
+	var mov: bool = P["mov"]
+	var an: float = P["anim"]
+	var sw := sin(an) * 0.75 if mov else 0.0
+	(heroi.get_node("pE") as Node3D).rotation.x = sw
+	(heroi.get_node("pD") as Node3D).rotation.x = -sw
+	(heroi.get_node("bE") as Node3D).rotation.x = -sw * 0.8
+	var bd: Node3D = heroi.get_node("bD")
+	var respira := sin(Time.get_ticks_msec() / 400.0) * 0.03
+	if atq > 0.0:
+		var fr := 1.0 - atq / 0.25
+		bd.rotation.x = lerpf(-2.6, 0.5, fr)
+	else:
+		bd.rotation.x = sw * 0.8 - 0.35 + respira
+	heroi.position.y = absf(sin(an)) * 0.07 if mov else respira * 0.5
+	var halo: Node3D = heroi.get_node_or_null("halo")
+	if halo != null:
+		halo.rotation.y += dt * 2.0
+		halo.position.y = 1.55 + sin(Time.get_ticks_msec() / 500.0) * 0.03
+	_overlay(heroi, float(P["dano_t"]) > 0.0)
+
+func _monstros_atualizar(pp: Vector2, dt: float) -> void:
+	var mons: Array = jogo.mons
+	var agora := Time.get_ticks_msec()
+	for i in mons.size():
+		var m: Dictionary = mons[i]
+		var mp := Vector2(float(m["x"]), float(m["y"])) / float(T)
+		var dist := mp.distance_to(pp)
+		var reg = mnos.get(i)
+		if reg != null and not is_same(reg["ref"], m):
+			(reg["no"] as Node3D).queue_free()
+			mnos.erase(i)
+			reg = null
+		if reg == null:
+			if dist > 26.0:
+				continue
+			reg = _criar_monstro(i, m)
+		elif dist > 34.0:
+			(reg["no"] as Node3D).queue_free()
+			mnos.erase(i)
+			continue
+		_monstro_pose(reg, m, mp, pp, dt, agora)
+
+func _criar_monstro(i: int, m: Dictionary) -> Dictionary:
+	var id: String = m["id"]
+	var M: Dictionary = Data.MON[id]
+	var g: float = M["g"]
+	var raiz := Node3D.new()
+	add_child(raiz)
+	var corpo := _monstro_modelo(id, M)
+	corpo.scale = Vector3(g, g, g)
+	raiz.add_child(corpo)
+	var ms: Array = []
+	_coletar(corpo, ms)
+	raiz.set_meta("meshes", ms)
+	var poca := _cil(raiz, 0.55 * g, 0.55 * g, 0.01, Vector3(0, 0.02, 0), Color(0.3, 0.02, 0.02))
+	poca.name = "poca"
+	poca.visible = false
+	poca.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var barra := _barra(0.9 * g)
+	barra.position = Vector3(0, 1.75 * g, 0)
+	raiz.add_child(barra)
+	var marca := _caixa(raiz, Vector3(0.14, 0.14, 0.14), Vector3(0, 2.1 * g, 0), Color("#f1c40f"), 2.5)
+	marca.rotation = Vector3(0.6, 0.6, 0)
+	marca.visible = false
+	marca.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var reg := {"ref": m, "no": raiz, "corpo": corpo, "barra": barra, "marca": marca, "poca": poca, "yaw": randf() * TAU, "an0": 0.0}
+	mnos[i] = reg
+	return reg
+
+func _monstro_pose(reg: Dictionary, m: Dictionary, mp: Vector2, pp: Vector2, dt: float, agora: int) -> void:
+	var no: Node3D = reg["no"]
+	var corpo: Node3D = reg["corpo"]
+	var id: String = m["id"]
+	var M: Dictionary = Data.MON[id]
+	var g: float = M["g"]
+	var forma: String = Data.FORMA.get(id, "hum")
+	var morto: bool = int(m["morto"]) != 0
+	var barra: Node3D = reg["barra"]
+	var poca: Node3D = reg["poca"]
+	var marca: Node3D = reg["marca"]
+	var tk := Time.get_ticks_msec() / 1000.0
+	no.position = Vector3(mp.x, 0, mp.y)
+	if morto:
+		barra.visible = false
+		marca.visible = false
+		poca.visible = true
+		corpo.rotation.z = 1.45
+		corpo.position.y = 0.12 * g
+		_overlay(no, false)
+		return
+	poca.visible = false
+	corpo.rotation.z = 0.0
+	corpo.position.y = 0.0
+	barra.visible = true
+	_barra_set(barra, float(m["hp"]) / float(M["hp"]))
+	var mis = jogo.mis
+	marca.visible = mis != null and mis["alvo"] == id
+	marca.position.y = 2.1 * g + sin(tk * 3.0) * 0.08
+	marca.rotation.y += dt * 2.0
+	var dv := pp - mp
+	if dv.length() < 10.0:
+		reg["yaw"] = atan2(dv.x, dv.y)
+	corpo.rotation.y = lerp_angle(corpo.rotation.y, float(reg["yaw"]), clampf(dt * 10.0, 0.0, 1.0))
+	var an: float = float(m.get("anim", 0.0))
+	var movendo: bool = absf(an - float(reg["an0"])) > 0.001
+	reg["an0"] = an
+	var sw := sin(an) * 0.7 if movendo else 0.0
+	var lung := float(m.get("atq_t", 0.0))
+	var frente := Vector3(sin(corpo.rotation.y), 0, cos(corpo.rotation.y))
+	corpo.position = frente * sin(lung / 0.22 * PI) * 0.35 * g
+	if forma == "quad":
+		for i in 4:
+			var l: Node3D = corpo.get_node("l%d" % i)
+			l.rotation.x = sw if i % 2 == 0 else -sw
+		(corpo.get_node("cauda") as Node3D).rotation.y = sin(tk * 6.0) * 0.4
+	elif forma == "aranha":
+		for i in 4:
+			for lado in [-1, 1]:
+				var l: Node3D = corpo.get_node("l%d_%d" % [i, lado])
+				l.rotation.z = -0.6 * lado + sin(an * 1.3 + i) * 0.25 * lado * (1.0 if movendo else 0.3)
+	elif forma == "fantasma":
+		corpo.position.y = 0.25 + sin(tk * 2.5 + float(m["x"])) * 0.12
+	else:
+		(corpo.get_node("pE") as Node3D).rotation.x = sw
+		(corpo.get_node("pD") as Node3D).rotation.x = -sw
+		(corpo.get_node("bE") as Node3D).rotation.x = -sw * 0.8
+		var bd: Node3D = corpo.get_node("bD")
+		if lung > 0.0:
+			bd.rotation.x = lerpf(-2.6, 0.5, 1.0 - lung / 0.22)
+		else:
+			bd.rotation.x = sw * 0.8 - 0.35
+	_overlay(no, float(m.get("flash", 0.0)) > 0.0)
+
+func _npcs_atualizar() -> void:
+	var tk := Time.get_ticks_msec() / 1000.0
+	var P: Dictionary = jogo.P
+	for n in jogo._npcs():
+		var id: String = n["id"]
+		var pos := Vector3(float(n["x"]), 0, float(n["y"]))
+		if not npcs.has(id):
+			var c := Color(n["cor"])
+			var h := _humano(c.darkened(0.2), Color("#e0b690"), c.darkened(0.5), true)
+			h.position = pos
+			add_child(h)
+			var ex := _etiqueta("!", 70, Color("#f1c40f"))
+			ex.name = "exc"
+			ex.position = Vector3(0, 1.9, 0)
+			h.add_child(ex)
+			var nome := _etiqueta(String(n["n"]), 28, Color("#e8d9a8"))
+			nome.position = Vector3(0, 1.65, 0)
+			h.add_child(nome)
+			npcs[id] = h
+		var no: Node3D = npcs[id]
+		var dv := Vector2(float(P["x"]), float(P["y"])) / float(T) - Vector2(pos.x, pos.z)
+		if dv.length() < 8.0:
+			no.rotation.y = lerp_angle(no.rotation.y, atan2(dv.x, dv.y), 0.1)
+		no.position.y = sin(tk * 1.8 + pos.x) * 0.015
+		var ex2: Label3D = no.get_node("exc")
+		var mis = jogo.mis
+		ex2.visible = id == "guilda" and mis != null and int(mis["n"]) < int(mis["qtd"])
+		if ex2.visible:
+			ex2.text = "!" if int(mis["n"]) == 0 else "…"
+			ex2.position.y = 1.95 + sin(tk * 4.0) * 0.06
+
+func _casas_atualizar(pp: Vector2, dt: float) -> void:
+	for c in casas:
+		var x: float = c["x"]
+		var y: float = c["y"]
+		var w: float = c["w"]
+		var h: float = c["h"]
+		var tapa := pp.x > x - 1.5 and pp.x < x + w + 1.5 and pp.y < y + h + 0.5 and pp.y > y - 8.0
+		var alvo := 0.28 if tapa else 1.0
+		var ms: Array = c["mats"]
+		for mt in ms:
+			var sm: StandardMaterial3D = mt
+			var cc := sm.albedo_color
+			cc.a = lerpf(cc.a, alvo, clampf(dt * 8.0, 0.0, 1.0))
+			sm.albedo_color = cc
+
+func _efeitos() -> void:
+	# números de dano flutuantes
+	var flo: Array = jogo.flo
+	while etiquetas.size() < flo.size():
+		var l := _etiqueta("", 56, Color.WHITE)
+		l.outline_size = 14
+		add_child(l)
+		etiquetas.append(l)
+	for i in etiquetas.size():
+		var l: Label3D = etiquetas[i]
+		if i < flo.size():
+			var f: Dictionary = flo[i]
+			var fp: Vector2 = f["p"]
+			var v: float = f["v"]
+			l.visible = true
+			l.text = str(f["t"])
+			l.modulate = Color(f["c"])
+			l.position = Vector3(fp.x / float(T), 2.0 + v * 0.9, (fp.y + v * 24.0) / float(T))
+		else:
+			l.visible = false
+	# partículas (sangue / faíscas)
+	var parts: Array = jogo.parts
+	var mm := part_mm.multimesh
+	for i in 300:
+		if i < parts.size():
+			var pt: Dictionary = parts[i]
+			var p: Vector2 = pt["p"]
+			var vida: float = pt["life"]
+			var alt := 0.1 + vida * 1.1
+			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(p.x / float(T), alt, p.y / float(T))))
+			mm.set_instance_color(i, pt["c"])
+		else:
+			mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
