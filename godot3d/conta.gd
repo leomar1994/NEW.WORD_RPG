@@ -9,15 +9,12 @@ var refresh := ""
 var uid := ""
 var email := ""
 var nome := ""
-var http: HTTPRequest
 var ocupado := false
 var pid := ""
 var lista: Array = []
 
 func _ready() -> void:
-	http = HTTPRequest.new()
-	http.timeout = 20.0
-	add_child(http)
+	pass
 
 func logado() -> bool:
 	return token != "" and uid != ""
@@ -51,14 +48,20 @@ func _req_raw(metodo: int, caminho: String, corpo = null, extra: Array = [], ten
 	var txt := ""
 	if corpo != null:
 		txt = JSON.stringify(corpo)
+	# um HTTPRequest novo por chamada (evita "ocupado" entre requisições seguidas)
+	var http := HTTPRequest.new()
+	http.timeout = 20.0
+	add_child(http)
 	var er := http.request(URL + caminho, h, metodo, txt)
 	if er != OK:
-		return {"ok": false, "code": 0, "d": null, "erro": "Sem conexão com o servidor."}
+		http.queue_free()
+		return {"ok": false, "code": 0, "d": null, "erro": "Sem conexão com o servidor (não iniciou: erro %d)." % er}
 	var r: Array = await http.request_completed
+	http.queue_free()
 	var res: int = r[0]
 	var code: int = r[1]
 	if res != HTTPRequest.RESULT_SUCCESS:
-		return {"ok": false, "code": 0, "d": null, "erro": "Sem conexão com o servidor."}
+		return {"ok": false, "code": 0, "d": null, "erro": "Sem conexão com o servidor (falha de rede %d)." % res}
 	var body: String = (r[3] as PackedByteArray).get_string_from_utf8()
 	var d = null
 	if body != "":
