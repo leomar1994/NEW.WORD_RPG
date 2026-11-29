@@ -42,3 +42,9 @@ A versão web está em `index.html` na raiz. Em Settings > Pages escolha "Deploy
 - **Clérigo**: magias vêm com o nível, mas exige arma equipada e o dano da arma soma ao da magia.
 - **Mago**: só cajados; magias vêm de grimórios dropados (usa a magia do tier que tem grimório).
 - Raridades: Comum, Incomum, Raro, Épico, Lendário.
+
+## Magos (escolas) e novas classes
+- **Mago**: escolhe a escola na criação (Fogo, Gelo, Raio ou Gravidade): ajusta atributos, magia principal, cor do cajado e quais grimórios dropam. Demais magias vêm de grimórios.
+- **Bruxo**: faz pacto com Demônio, Fada ou Grande Antigo; as magias do pacto vêm com o nível e os espaços de magia voltam sozinhos (1 a cada 20 s).
+- **Feiticeiro**: escolhe 3 magias na criação e só terá essas; elas ganham dados de dano com o nível, mas ele tem poucos espaços de magia.
+- Menu inicial: 1 Guerreiro, 2 Mago, 3 Ladino, 4 Clérigo, 5 Bruxo, 6 Feiticeiro, 7 Continuar.

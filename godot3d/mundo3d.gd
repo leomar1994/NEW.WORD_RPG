@@ -1329,10 +1329,10 @@ func _heroi_modelo(cls: String) -> Node3D:
 	# prefere o modelo do Mixamo (compatível com as animações); senão usa o .glb antigo
 	var cam_mx := "res://modelos/heroi_%s_mixamo.fbx" % _slug(cls)
 	# o Mago usa o modelo montado por código (chapéu pontudo, túnica longa e cajado): o FBX do Mixamo dele é um personagem blindado
-	var ext := _modelo_glb(cam_mx, 1.7) if (ResourceLoader.exists(cam_mx) and cls != "Mago") else null
+	var ext := _modelo_glb(cam_mx, 1.7) if (ResourceLoader.exists(cam_mx) and not Data.CONJURADORES.has(cls)) else null
 	if ext != null and _slug(cls) == "guerreiro":
 		_armar_mixamo(ext)
-	if ext == null and cls != "Mago":
+	if ext == null and not Data.CONJURADORES.has(cls):
 		ext = _modelo_glb("res://modelos/heroi_%s.glb" % _slug(cls), 1.7)
 	if ext != null:
 		_tingir(ext, _slug(cls))
@@ -1341,7 +1341,7 @@ func _heroi_modelo(cls: String) -> Node3D:
 	var cor := Color(c["cor"])
 	var metal := Color("#9aa3ad")
 	var pele := Color("#e0b690")
-	var r := _humano(cor, pele, cor.darkened(0.5), cls == "Mago" or cls == "Clérigo")
+	var r := _humano(cor, pele, cor.darkened(0.5), Data.CONJURADORES.has(cls) or cls == "Clérigo")
 	var bd: Node3D = r.get_node("bD")
 	var be: Node3D = r.get_node("bE")
 	var arma: Node3D = bd.get_node("arma")
@@ -1362,7 +1362,28 @@ func _heroi_modelo(cls: String) -> Node3D:
 			_caixa(r, Vector3(0.14, 0.24, 0.05), Vector3(0, 1.03, 0.13), Color("#e8e8e8"))  # barba
 			arma.rotation.x = 0.0
 			_cil(arma, 0.025, 0.025, 1.5, Vector3(0, 0.25, 0), Color("#5a3a1a"))
-			_esf(arma, 0.09, Vector3(0, 1.05, 0), Color("#9b6bff"), 3.0)
+			var cor_orbe := Color(Data.ESCOLAS[jogo.P.get("escola", "fogo")]["cor"])
+			_esf(arma, 0.09, Vector3(0, 1.05, 0), cor_orbe, 3.0)
+		"Bruxo":
+			var cp := Color(Data.PACTOS[jogo.P.get("pacto", "demonio")]["cor"])
+			_cil(r, 0.22, 0.38, 1.05, Vector3(0, 0.52, 0), Color("#2a1636"))        # manto negro até o chão
+			_cil(r, 0.27, 0.27, 0.06, Vector3(0, 0.86, 0), cp)                      # cinto do pacto
+			_cil(r, 0.0, 0.2, 0.42, Vector3(0, 1.48, 0), Color("#1d0f26"))          # capuz pontudo
+			_caixa(r, Vector3(0.05, 0.14, 0.05), Vector3(-0.1, 1.42, 0.12), cp)     # chifres/olhos do pacto
+			_caixa(r, Vector3(0.05, 0.14, 0.05), Vector3(0.1, 1.42, 0.12), cp)
+			_esf(r, 0.07, Vector3(0.0, 1.2, 0.14), cp, 3.0)                         # marca do pacto no peito
+			arma.rotation.x = 0.0
+			_cil(arma, 0.025, 0.025, 1.5, Vector3(0, 0.25, 0), Color("#2a1a2a"))
+			_esf(arma, 0.1, Vector3(0, 1.05, 0), cp, 3.5)
+		"Feiticeiro":
+			_cil(r, 0.2, 0.34, 1.0, Vector3(0, 0.5, 0), Color("#b2432f"))           # túnica curta
+			_cil(r, 0.26, 0.26, 0.06, Vector3(0, 0.84, 0), Color("#f1c40f"))
+			_caixa(r, Vector3(0.36, 0.05, 0.24), Vector3(0, 1.38, 0), Color("#f1c40f"))  # tiara dourada
+			_esf(r, 0.06, Vector3(-0.38, 1.45, 0.0), Color("#ffb86a"), 3.0)         # cristais flutuando
+			_esf(r, 0.06, Vector3(0.38, 1.35, 0.0), Color("#ff7a5a"), 3.0)
+			arma.rotation.x = 0.0
+			_cil(arma, 0.025, 0.025, 1.3, Vector3(0, 0.2, 0), Color("#8a5a2a"))
+			_esf(arma, 0.08, Vector3(0, 0.95, 0), Color("#ff9a5a"), 3.0)
 		"Ladino":
 			_caixa(r, Vector3(0.38, 0.16, 0.38), Vector3(0, 1.3, -0.01), cor.darkened(0.4))
 			_caixa(r, Vector3(0.42, 0.75, 0.06), Vector3(0, 0.85, -0.17), cor.darkened(0.5))
@@ -1520,13 +1541,14 @@ func _virar(no: Node3D, yaw_alvo: float, dt: float, vel: float) -> void:
 func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 	var P: Dictionary = jogo.P
 	var cls: String = P["cls"]
-	if heroi == null or heroi_cls != cls:
+	var chv_h: String = cls + String(P.get("escola", P.get("pacto", "")))
+	if heroi == null or heroi_cls != chv_h:
 		if heroi != null:
 			heroi.queue_free()
 		var th := Time.get_ticks_msec()
 		heroi = _heroi_modelo(cls)
 		print("[tempo] carregar modelo do heroi: ", Time.get_ticks_msec() - th, " ms")
-		heroi_cls = cls
+		heroi_cls = chv_h
 		add_child(heroi)
 		pant = pp
 	_equip_visual(P)

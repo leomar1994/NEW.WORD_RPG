@@ -195,6 +195,11 @@ func _draw() -> void:
 			if sk_a != "":
 				_slot(r, tecla, "", float(P["cds"].get(sk_a, 0.0)), float(Data.HAB[sk_a]["cd"]), true)
 				draw_string(f, Vector2(r.position.x, r.position.y + 31), String(Data.HAB[sk_a]["n"]).substr(0, 2).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 16, Color(Data.RAR_COR[int(Data.OBJ[P["eq"]["arma"]].get("rar", 0))]))
+			elif jogo._conj() and jogo._basico() != "":
+				var bs: String = jogo._basico()
+				_slot(r, tecla, "", float(P["cds"].get(bs, 0.0)), float(Data.HAB[bs]["cd"]), int(P["slots"]) >= 1)
+				draw_string(f, Vector2(r.position.x, r.position.y + 31), String(Data.HAB[bs]["n"]).substr(0, 2).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 16, Color(String(Data.HAB[bs].get("cor", "#ffffff"))))
+				draw_string(f, Vector2(r.position.x, r.end.y - 3), "◆1", HORIZONTAL_ALIGNMENT_RIGHT, w - 3, 11, Color("#74b9ff"))
 			else:
 				_slot(r, tecla, "✦", float(P["cdF"]), float(c["cd"]), true)
 		elif e == "sk:corpo":

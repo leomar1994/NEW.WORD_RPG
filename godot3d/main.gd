@@ -142,23 +142,95 @@ func cor(h: String) -> Color:
 	return Color(h)
 
 # ===================== MENU =====================
+var menu_etapa := ""
+var menu_cls := ""
+var menu_fei: Array = []
+
 func _mostrar_menu() -> void:
 	tela = "menu"
 	parado = true
-	dlgl.text = "⚔  REINOS DE PIXEL  (Godot)\nRPG de ação com regras de D&D 5e. Cada missão cumprida abre novas terras.\n\nEscolha a classe:\n  1) Guerreiro   2) Mago   3) Ladino   4) Clérigo" + ("\n\n  5) Continuar jogo salvo (%s nv %d)" % [_info_save()[0], _info_save()[1]] if _tem_save() else "")
+	var cab := "⚔  REINOS DE PIXEL  (Godot)\nRPG de ação com regras de D&D 5e. Cada missão cumprida abre novas terras.\n\n"
+	if menu_etapa == "escola":
+		dlgl.text = cab + "Escola de magia do Mago:\n  1) Fogo (+INT +VIG)   2) Gelo (+INT +FÉ +RES)\n  3) Raio (+INT +DES)   4) Gravidade (+INT +MENTE)\n\n  Esc) voltar"
+	elif menu_etapa == "pacto":
+		dlgl.text = cab + "Com qual entidade o Bruxo fez o pacto?\n  1) Demônio (fogo infernal)\n  2) Fada (atordoa e cura)\n  3) Grande Antigo (puxa e prende)\n\n  Esc) voltar"
+	elif menu_etapa == "fei":
+		var nomes := ""
+		for n in menu_fei:
+			nomes += Data.HAB[n]["n"] + "  "
+		dlgl.text = cab + "Feiticeiro: escolha 3 magias. Só terá essas até o fim do jogo,\nmas elas ficam mais fortes a cada nível (poucos espaços de magia).\n  1) Mísseis Arcanos   2) Dardo de Fogo   3) Lança de Gelo\n  4) Descarga   5) Peso Esmagador   6) Escudo Místico\n\nEscolhidas (%d/3): %s\n  Esc) voltar" % [menu_fei.size(), nomes]
+	else:
+		dlgl.text = cab + "Escolha a classe:\n  1) Guerreiro   2) Mago   3) Ladino   4) Clérigo\n  5) Bruxo   6) Feiticeiro" + ("\n\n  7) Continuar jogo salvo (%s nv %d)" % [_info_save()[0], _info_save()[1]] if _tem_save() else "")
 
-func _novo_jogo(cls: String) -> void:
+func _menu_tecla(k: int) -> void:
+	if k == KEY_ESCAPE and menu_etapa != "":
+		menu_etapa = ""
+		menu_fei = []
+		_mostrar_menu()
+		return
+	if menu_etapa == "escola":
+		var esc := {KEY_1: "fogo", KEY_2: "gelo", KEY_3: "raio", KEY_4: "gravidade"}
+		if esc.has(k):
+			menu_etapa = ""
+			_novo_jogo("Mago", {"escola": esc[k]})
+		return
+	if menu_etapa == "pacto":
+		var pc := {KEY_1: "demonio", KEY_2: "fada", KEY_3: "antigo"}
+		if pc.has(k):
+			menu_etapa = ""
+			_novo_jogo("Bruxo", {"pacto": pc[k]})
+		return
+	if menu_etapa == "fei":
+		var fk := {KEY_1: 0, KEY_2: 1, KEY_3: 2, KEY_4: 3, KEY_5: 4, KEY_6: 5}
+		if fk.has(k):
+			var id: String = Data.FEI_POOL[fk[k]]
+			if menu_fei.has(id):
+				menu_fei.erase(id)
+			else:
+				menu_fei.append(id)
+			if menu_fei.size() >= 3:
+				var esc2 := menu_fei.duplicate()
+				menu_fei = []
+				menu_etapa = ""
+				_novo_jogo("Feiticeiro", {"fei": esc2})
+			else:
+				_mostrar_menu()
+		return
+	if k == KEY_1: _novo_jogo("Guerreiro")
+	elif k == KEY_2:
+		menu_etapa = "escola"
+		_mostrar_menu()
+	elif k == KEY_3: _novo_jogo("Ladino")
+	elif k == KEY_4: _novo_jogo("Clérigo")
+	elif k == KEY_5:
+		menu_etapa = "pacto"
+		_mostrar_menu()
+	elif k == KEY_6:
+		menu_etapa = "fei"
+		menu_fei = []
+		_mostrar_menu()
+	elif k == KEY_7 and _tem_save():
+		_carregar()
+
+func _novo_jogo(cls: String, opt := {}) -> void:
 	var tn := Time.get_ticks_msec()
 	var c: Dictionary = Data.CLASSES[cls]
 	var a: Dictionary = c["atr"].duplicate()
 	for ek in Data.CLASSE_EXTRA[cls]:
 		a[ek] = Data.CLASSE_EXTRA[cls][ek]
+	if opt.has("escola"):
+		for ek in Data.ESCOLAS[opt["escola"]]["atr"]:
+			a[ek] = int(a[ek]) + int(Data.ESCOLAS[opt["escola"]]["atr"][ek])
 	var pv: int = int(c["pv"]) + Data.modv(int(a["con"]))
 	P = {"cls": cls, "nivel": 1, "xp": 0, "ouro": 20, "x": VX * T + 16.0, "y": (VY + 1) * T * 1.0, "a": a, "pts": 0,
 		"pvmax": pv, "pv": pv, "cdA": 0.0, "cdF": 0.0, "slots": 2, "face": 1,
-		"inv": _inv_inicial(), "eq": {"arma": "", "corpo": "", "mochila": ""}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0, "def": false, "rumo": PI, "vel": 0.0, "cds": {}, "gri": [], "sangria": 0.0, "surto": 0.0, "escudo": 0.0, "esq": 0.0, "bencao": 0.0, "veneno": 0, "furt_prox": false}
-	var arma_ini := {"Guerreiro": "espada_ferro", "Mago": "cajado_runico", "Ladino": "adaga_aco", "Clérigo": "maca_ferro"}
+		"inv": _inv_inicial(), "eq": {"arma": "", "corpo": "", "mochila": ""}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0, "def": false, "rumo": PI, "vel": 0.0, "cds": {}, "gri": [], "regen": 0.0, "sangria": 0.0, "surto": 0.0, "escudo": 0.0, "esq": 0.0, "bencao": 0.0, "veneno": 0, "furt_prox": false}
+	var arma_ini := {"Guerreiro": "espada_ferro", "Mago": "cajado_runico", "Ladino": "adaga_aco", "Clérigo": "maca_ferro", "Bruxo": "cajado_runico", "Feiticeiro": "cajado_runico"}
 	P["eq"]["arma"] = arma_ini[cls]
+	for ok in opt:
+		P[ok] = opt[ok]
+	P["regen"] = 0.0
+	P["slots"] = _slots_max()
 	bau = {}
 	aba = 0
 	bscroll = 0
@@ -238,6 +310,9 @@ func _carregar() -> void:
 		P[kk] = 0.0
 	if not P.has("gri"):
 		P["gri"] = []
+	if P["cls"] == "Mago" and not P.has("escola"):
+		P["escola"] = "fogo"
+	P["regen"] = 0.0
 	P["veneno"] = 0
 	P["furt_prox"] = false
 	if int(P["pv"]) <= 0:
@@ -488,7 +563,12 @@ func _subir_nivel() -> void:
 func _slots_max() -> int:
 	var ar: String = P["eq"]["arma"] if P.has("eq") else ""
 	var extra_s := int(Data.OBJ[ar].get("slots", 0)) if ar != "" else 0
-	return 2 + floori(int(P["nivel"]) / 2.0) + maxi(0, floori((int(P["a"]["men"]) - 10) / 2.0)) + extra_s
+	var base := 2 + floori(int(P["nivel"]) / 2.0)
+	if P["cls"] == "Feiticeiro":
+		base = 1 + floori(int(P["nivel"]) / 3.0)
+	elif P["cls"] == "Bruxo":
+		base = 1 + floori(int(P["nivel"]) / 4.0)
+	return base + maxi(0, floori((int(P["a"]["men"]) - 10) / 2.0)) + extra_s
 
 func _prof() -> int:
 	return 2 + floori((int(P["nivel"]) - 1) / 4.0)
@@ -528,7 +608,7 @@ func _atacar(m: Dictionary, esp := "") -> void:
 		_log("🎲 %d+%d=%d vs CA %d — erro" % [dado, bonus, tot, M["ca"]], "#999999")
 		return
 	var dm: int = Data.dados(2 if crit else 1, int(c["dado"]))
-	if c["mira"] != "int":
+	if not c.get("ranged", false):
 		dm += Data.modv(int(P["a"][c["mira"]]))
 	if esp == "poder":
 		dm += Data.dados(1, int(c["dado"]))
@@ -645,10 +725,11 @@ func _drop_equip(M: Dictionary) -> void:
 			continue
 		var t: String = o["t"]
 		if gr:
-			if t == "grimorio" and P["cls"] == "Mago" and not P["gri"].has(o["magia"]):
+			var hm: Dictionary = Data.HAB.get(o.get("magia", ""), {})
+			if t == "grimorio" and P["cls"] == "Mago" and not P["gri"].has(o["magia"]) and (hm.get("esc", "todas") == "todas" or hm.get("esc", "") == P.get("escola", "")):
 				pool.append(k)
 		elif t == "arma":
-			if (String(o.get("tipo", "")) == "cajado") == (P["cls"] == "Mago") or randf() < 0.2:
+			if (String(o.get("tipo", "")) == "cajado") == _conj() or randf() < 0.2:
 				pool.append(k)
 		elif t == "armadura":
 			pool.append(k)
@@ -673,17 +754,42 @@ func _usar_q() -> void:
 		return
 	if m == null:
 		P["atq_t"] = 0.4    # golpe no ar
-		if c["mira"] == "int":
+		if c.get("ranged", false):
 			var d := (mira - Vector2(P["x"], P["y"]))
 			if d.length() > 1.0:
 				_projetil(Vector2(P["x"], P["y"]), Vector2(P["x"], P["y"]) + d.normalized() * T * 4.0, Color("#ff9a3a"))
 		return
 	P["face"] = 1 if m["x"] > P["x"] else -1
-	if c["mira"] == "int":
-		_projetil(Vector2(P["x"], P["y"]), Vector2(m["x"], m["y"]), Color("#ff9a3a"))
+	if c.get("ranged", false):
+		_projetil(Vector2(P["x"], P["y"]), Vector2(m["x"], m["y"]), _cor_conj())
 	_atacar(m)
 	if _arma_dupla() and m["hp"] > 0 and m["morto"] == 0:
 		_atacar(m)
+
+func _conj() -> bool:
+	return Data.CONJURADORES.has(P["cls"])
+
+func _cor_conj() -> Color:
+	if P["cls"] == "Mago":
+		return Color(Data.ESCOLAS[P.get("escola", "fogo")]["cor"])
+	if P["cls"] == "Bruxo":
+		return Color(Data.PACTOS[P.get("pacto", "demonio")]["cor"])
+	return Color("#ff9a3a")
+
+# magia do botão principal (Mago: da escola; Bruxo: do pacto; Feiticeiro: a 1ª escolhida)
+func _basico() -> String:
+	match P["cls"]:
+		"Mago": return String(Data.ESCOLAS[P.get("escola", "fogo")]["basico"])
+		"Bruxo": return String(Data.PACTOS[P.get("pacto", "demonio")]["basico"])
+		"Feiticeiro": return String(P["fei"][0]) if P.get("fei", []).size() > 0 else ""
+	return ""
+
+func _dados_extra() -> int:
+	if P["cls"] == "Feiticeiro":
+		return floori(int(P["nivel"]) / 3.0)
+	if P["cls"] == "Bruxo":
+		return floori(int(P["nivel"]) / 5.0)
+	return 0
 
 func _skill_equip(slot: String) -> String:
 	var k: String = P["eq"][slot]
@@ -706,7 +812,7 @@ func _usar_f() -> void:
 	if P["cls"] == "Clérigo" and P["eq"]["arma"] == "":
 		_log("Equipe uma arma: o Clérigo canaliza a fé através dela.", "#e74c3c")
 		return
-	if int(c["slot"]) > 0 and int(P["slots"]) < int(c["slot"]):
+	if int(c["slot"]) > 0 and int(P["slots"]) < int(c["slot"]) and not _conj():
 		_log("Sem espaços de magia! Descanse na fogueira ou use a Poção de Energia (4).", "#e74c3c")
 		return
 	if P["cls"] == "Clérigo":
@@ -717,24 +823,10 @@ func _usar_f() -> void:
 		_flutuar(Vector2(P["x"], P["y"] - 20), "+%d" % h, "#2ecc71")
 		_log("✨ Palavra de Cura: +%d PV" % h, "#2ecc71")
 		return
-	if P["cls"] == "Mago":
-		var alvo = _perto_mira(7.0)
-		if alvo == null:
-			return
-		P["slots"] -= 1
-		P["cdF"] = c["cd"]
-		P["atq_t"] = 0.4
-		_projetil(Vector2(P["x"], P["y"]), Vector2(alvo["x"], alvo["y"]), Color("#ff5a1a"))
-		_sangue(Vector2(alvo["x"], alvo["y"]), 26, Color("#ff7a2a"))
-		_log("🔥 Bola de Fogo!", "#e67e22")
-		var dc := 8 + _prof() + Data.modv(int(P["a"]["int"]))
-		for o in mons:
-			if o["morto"] != 0 or Vector2(o["x"] - alvo["x"], o["y"] - alvo["y"]).length() > T * 2.5:
-				continue
-			var dm := Data.dados(3, 6)
-			if randi_range(1, 20) < dc - 1:
-				dm = floori(dm / 2.0)
-			_ferir(o, dm)
+	if _conj():
+		var bs := _basico()
+		if bs != "":
+			_usar_hab(bs, true)
 		return
 	var m = _perto_mira(float(c["alc"]) + 0.4)
 	if m == null:
@@ -824,11 +916,11 @@ func _equipar(k: String) -> void:
 		return
 	if s == "arma":
 		var tipo := String(Data.OBJ[k].get("tipo", "lamina"))
-		if P["cls"] == "Mago" and tipo != "cajado":
-			_log("O Mago só empunha cajados.", "#e74c3c")
+		if _conj() and tipo != "cajado":
+			_log("Conjuradores só empunham cajados.", "#e74c3c")
 			return
-		if P["cls"] != "Mago" and tipo == "cajado":
-			_log("Cajados são só para Magos.", "#e74c3c")
+		if not _conj() and tipo == "cajado":
+			_log("Cajados são só para Magos, Bruxos e Feiticeiros.", "#e74c3c")
 			return
 	P["inv"][k] -= 1
 	var antigo: String = P["eq"][s]
@@ -1136,6 +1228,8 @@ func _nome_slot(k: String) -> String:
 		var sa := _skill_equip("arma")
 		if sa != "":
 			return String(Data.HAB[sa]["n"])
+		if _conj() and _basico() != "":
+			return String(Data.HAB[_basico()]["n"])
 		return String(Data.CLASSES[P["cls"]]["f"]).split(" (")[0]
 	if k.begins_with("hab:"):
 		return String(Data.HAB[k.substr(4)]["n"])
@@ -1143,9 +1237,18 @@ func _nome_slot(k: String) -> String:
 
 func _habs_da_classe() -> Array:
 	var r: Array = []
+	var bs := _basico()
 	for id in Data.HAB:
-		if Data.HAB[id]["cls"] == P["cls"]:
-			r.append(id)
+		var H: Dictionary = Data.HAB[id]
+		if H["cls"] != P["cls"] or H.get("basico", false) or id == bs:
+			continue
+		if H.has("esc") and H["esc"] != "todas" and H["esc"] != P.get("escola", ""):
+			continue
+		if H.has("pacto") and H["pacto"] != P.get("pacto", ""):
+			continue
+		if H.get("fei", false) and not P.get("fei", []).has(id):
+			continue
+		r.append(id)
 	r.sort_custom(func(a, b): return int(Data.HAB[a]["nv"]) < int(Data.HAB[b]["nv"]))
 	return r
 
@@ -1156,7 +1259,7 @@ func _hab_auto(avisar := false) -> void:
 		var eb: String = b[bi]
 		if eb.begins_with("hab:"):
 			var hh: Dictionary = Data.HAB.get(eb.substr(4), {})
-			if hh.is_empty() or hh["cls"] != P["cls"] or (hh.get("gri", false) and not P["gri"].has(eb.substr(4))):
+			if hh.is_empty() or not _habs_da_classe().has(eb.substr(4)) or (hh.get("gri", false) and not P["gri"].has(eb.substr(4))):
 				b[bi] = ""
 	for id in _habs_da_classe():
 		var H: Dictionary = Data.HAB[id]
@@ -1188,6 +1291,9 @@ func _linhas_skills() -> Array:
 	var sa := _skill_equip("arma")
 	if sa != "":
 		out.append({"k": "hab", "id": "hab", "t": "%s (arma)" % Data.HAB[sa]["n"], "s": "%s · recarga %ds" % [Data.HAB[sa]["d"], int(Data.HAB[sa]["cd"])], "r": "ok", "ok": true, "cor": Data.RAR_COR[int(Data.OBJ[P["eq"]["arma"]].get("rar", 0))]})
+	elif _conj() and _basico() != "":
+		var hb: Dictionary = Data.HAB[_basico()]
+		out.append({"k": "hab", "id": "hab", "t": "%s (principal)" % hb["n"], "s": "%s · 1 espaço · recarga %.1fs" % [hb["d"], float(hb["cd"])], "r": "ok", "ok": true, "cor": hb.get("cor", "")})
 	else:
 		out.append({"k": "hab", "id": "hab", "t": String(c["f"]).split(" (")[0] + (" (básica)" if marcial else " (classe)"), "s": String(c["f"]) + (" · equipe uma arma rara para ganhar uma skill própria" if marcial else ""), "r": "ok", "ok": true})
 	if marcial:
@@ -1257,6 +1363,64 @@ func _aoe(centro: Vector2, raio: float, n: int, faces: int, extra := 0, atordoa 
 			o["cd"] = atordoa
 		hit += 1
 	return hit
+
+func _cast_generico(id: String, H: Dictionary) -> bool:
+	var pos := Vector2(P["x"], P["y"])
+	var fr := Vector2(sin(float(P["rumo"])), cos(float(P["rumo"])))
+	var cor := Color(String(H.get("cor", "#ffffff")))
+	var est: String = "car" if P["cls"] != "Mago" else "int"
+	var n := int(H["dados"][0]) + (_dados_extra() if int(H["dados"][0]) > 0 else 0)
+	var fc := int(H["dados"][1])
+	var mod := Data.modv(int(P["a"][est]))
+	var raio := float(H.get("raio", 0.0))
+	var stun := float(H.get("stun", 0.0))
+	var tipo: String = H["tipo"]
+	var alc := float(H.get("alc", 7.0))
+	var total := 0
+	if tipo == "buff":
+		P["escudo"] = 8.0
+		_log("🛡 %s: +5 de CA por 8 s." % H["n"], "#74b9ff")
+		return true
+	if tipo == "self":
+		P["atq_t"] = 0.4
+		_sangue(pos, 40, cor)
+		total = _aoe(pos, raio, n, fc, mod, stun)
+	else:
+		var al = _alvo_perto(alc)
+		if al == null:
+			return false
+		var ap := Vector2(al["x"], al["y"])
+		P["atq_t"] = 0.4
+		_projetil(pos, ap, cor)
+		_sangue(ap, 26, cor)
+		if tipo == "alvo":
+			_ferir(al, maxi(1, Data.dados(n, fc) + mod))
+			if stun > 0.0:
+				al["cd"] = stun
+			total = 1
+		elif tipo == "multi":
+			for i in 3 + floori(_dados_extra() / 2.0):
+				_projetil(pos, ap, cor)
+				_ferir(al, Data.dados(n, fc) + 1)
+			total = 1
+		else:
+			if H.get("puxa", false):
+				for o in mons:
+					if o["morto"] != 0:
+						continue
+					var dv := Vector2(o["x"], o["y"]) - ap
+					if dv.length() < T * (raio + 1.5) and dv.length() > 4.0:
+						var np := ap + dv * 0.25
+						if _livre(np.x, np.y):
+							o["x"] = np.x
+							o["y"] = np.y
+			total = _aoe(ap, raio, n, fc, mod, stun)
+	if H.has("cura"):
+		var cu := Data.dados(int(H["cura"][0]), int(H["cura"][1]))
+		P["pv"] = mini(int(P["pvmax"]), int(P["pv"]) + cu)
+		_flutuar(pos + Vector2(0, -20), "+%d" % cu, "#2ecc71")
+	_log("✨ %s: %d alvo(s)." % [H["n"], total], "#c9a0ff")
+	return true
 
 func _usar_hab(id: String, ext := false) -> void:
 	if parado or P["pv"] <= 0 or not Data.HAB.has(id):
@@ -1431,6 +1595,9 @@ func _usar_hab(id: String, ext := false) -> void:
 			P["atq_t"] = 0.4
 			var n9 := _aoe(alvo_m, 3.0, 8, 6)
 			_log("☄ Meteoro: %d alvo(s) atingidos." % n9, "#ff7a2a")
+		_:
+			if not _cast_generico(id, H):
+				return
 	P["slots"] -= int(H["slots"])
 	P["cds"][id] = float(H["cd"])
 
@@ -1789,11 +1956,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	var k: int = ev.keycode
 	if tela == "menu":
-		var cl := {KEY_1: "Guerreiro", KEY_2: "Mago", KEY_3: "Ladino", KEY_4: "Clérigo"}
-		if cl.has(k):
-			_novo_jogo(cl[k])
-		elif k == KEY_5 and _tem_save():
-			_carregar()
+		_menu_tecla(k)
 		return
 	if dlg != "":
 		_dialogo_tecla(k)
@@ -1911,6 +2074,11 @@ func _process(dt: float) -> void:
 	P["dano_t"] = max(0.0, P["dano_t"] - dt)
 	for tk in ["surto", "escudo", "esq", "bencao", "sangria"]:
 		P[tk] = maxf(0.0, float(P.get(tk, 0.0)) - dt)
+	if P["cls"] == "Bruxo":
+		P["regen"] = float(P.get("regen", 0.0)) + dt
+		if P["regen"] >= 20.0:
+			P["regen"] = 0.0
+			P["slots"] = mini(_slots_max(), int(P["slots"]) + 1)
 	for ck in P["cds"].keys():
 		P["cds"][ck] = maxf(0.0, float(P["cds"][ck]) - dt)
 	P["def"] = dlg == "" and P["pv"] > 0 and not sobre_bolsa and Input.is_key_pressed(KEY_SHIFT)
