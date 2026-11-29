@@ -402,6 +402,8 @@ func _concluir_missao() -> void:
 		mo["missao"] = false
 	feitas += 1
 	_subir_nivel()
+	if rede.modo == "host":
+		rede.missao_concluida.rpc(int(m["xp"]), int(m["ouro"]), String(m["titulo"]))
 	if m["nova"] != null and _slot_livre() >= 0:
 		var reg := {"k": _slot_livre(), "nome": m["nova"]["nome"], "bioma": m["nova"]["bioma"], "desc": m["nova"]["desc"]}
 		regs.append(reg)
@@ -410,6 +412,7 @@ func _concluir_missao() -> void:
 	mis = _missao_local()
 	_spawn_missao(mis)
 	_log("📜 Nova missão da Guilda: " + String(mis["titulo"]), "#f1c40f")
+	rede.sincronizar_mundo()
 
 func _subir_nivel() -> void:
 	som.tocar("nivel")
@@ -490,9 +493,31 @@ func _ferir(m: Dictionary, dm: int, crit := false) -> void:
 	_sangue(Vector2(m["x"], m["y"]), 8 if crit else 4, Color(0.55, 0.03, 0.03))
 	m["aggro"] = true
 	_flutuar(Vector2(m["x"], m["y"] - 20), "-%d" % dm, "#f1c40f" if crit else "#ff6b6b")
+	if rede.modo == "cliente":
+		# o anfitrião decide o dano real; aqui é só retorno visual
+		rede.golpe.rpc_id(1, mons.find(m), dm)
+		return
 	if m["hp"] <= 0:
-		var M: Dictionary = Data.MON[m["id"]]
 		m["morto"] = Time.get_ticks_msec() + 30000
+		if rede.modo == "host":
+			rede.morreu.rpc(mons.find(m))
+		_recompensa_morte(m)
+
+# golpe vindo de um cliente (já validado pelo rede.gd)
+func _golpe_remoto(m: Dictionary, dm: int) -> void:
+	m["hp"] -= dm
+	m["flash"] = 0.12
+	m["aggro"] = true
+	_sangue(Vector2(m["x"], m["y"]), 4, Color(0.55, 0.03, 0.03))
+	_flutuar(Vector2(m["x"], m["y"] - 20), "-%d" % dm, "#ff6b6b")
+	if m["hp"] <= 0 and m["morto"] == 0:
+		m["morto"] = Time.get_ticks_msec() + 30000
+		rede.morreu.rpc(mons.find(m))
+		_recompensa_morte(m)
+
+func _recompensa_morte(m: Dictionary) -> void:
+	if true:
+		var M: Dictionary = Data.MON[m["id"]]
 		var o := randi_range(int(M["ouro"][0]), int(M["ouro"][1]))
 		P["xp"] += int(M["xp"])
 		P["ouro"] += o
@@ -520,7 +545,7 @@ func _ferir(m: Dictionary, dm: int, crit := false) -> void:
 				_log("🎒 Coletou: %s ×%d" % [Data.OBJ[mk]["n"], mq], "#f39c12")
 			else:
 				_log("Bolsa cheia! Deixou %s para trás." % Data.OBJ[mk]["n"], "#e74c3c")
-		if mis != null and mis["alvo"] == m["id"] and int(mis["n"]) < int(mis["qtd"]):
+		if rede.modo != "cliente" and mis != null and mis["alvo"] == m["id"] and int(mis["n"]) < int(mis["qtd"]):
 			mis["n"] += 1
 			if int(mis["n"]) >= int(mis["qtd"]):
 				_concluir_missao()
@@ -1003,10 +1028,14 @@ func _dialogo_tecla(k: int) -> void:
 		dlgl.text = ""
 		return
 	if dlg == "guilda" and k == KEY_1 and int(mis["n"]) == 0:
+		if rede.modo == "cliente":
+			_log("🌐 Só o anfitrião troca a missão do grupo.", "#f39c12")
+			return
 		for mo in mons:
 			mo["missao"] = false
 		mis = _missao_local()
 		_spawn_missao(mis)
+		rede.sincronizar_mundo()
 		_texto_dialogo()
 	elif dlg == "mercador":
 		var chave := ""
@@ -1181,7 +1210,11 @@ func _process(dt: float) -> void:
 		P["slots"] = _slots_max()
 	var agora := Time.get_ticks_msec()
 	var pp := Vector2(P["x"], P["y"])
-	for m in mons:
+	if rede.modo == "cliente":
+		for m in mons:
+			m["flash"] = max(0.0, float(m.get("flash", 0.0)) - dt)
+			m["atq_t"] = max(0.0, float(m.get("atq_t", 0.0)) - dt)
+	for m in (mons if rede.modo != "cliente" else []):
 		var M: Dictionary = Data.MON[m["id"]]
 		if m["morto"] != 0:
 			if agora > m["morto"]:
@@ -1195,21 +1228,44 @@ func _process(dt: float) -> void:
 		m["flash"] = max(0.0, float(m.get("flash", 0.0)) - dt)
 		m["atq_t"] = max(0.0, float(m.get("atq_t", 0.0)) - dt)
 		var mp := Vector2(m["x"], m["y"])
+		# alvo: o jogador mais próximo (anfitrião ou remoto)
+		var alvo_pos := pp
+		var alvo_id := 0
 		var d := mp.distance_to(pp)
+		var alvo_ok: bool = not seguro() and P["pv"] > 0
+		if not alvo_ok:
+			d = 99999.0
+		for rid in rede.jogadores:
+			var rj: Dictionary = rede.jogadores[rid]
+			if int(rj["pv"]) <= 0:
+				continue
+			var rp := Vector2(rj["x"], rj["y"])
+			if rp.distance_to(Vector2(VX * T, VY * T)) < T * 3 or rp.distance_to(Vector2(VX * T + T * 2, (VY - 6) * T)) < T * 3.2:
+				continue
+			var rd := mp.distance_to(rp)
+			if rd < d:
+				d = rd
+				alvo_pos = rp
+				alvo_id = int(rid)
+				alvo_ok = true
 		var g: float = M["g"]
-		if not seguro() and P["pv"] > 0 and (d < T * 5 or (m["aggro"] and d < T * 10)):
+		if alvo_ok and (d < T * 5 or (m["aggro"] and d < T * 10)):
 			m["aggro"] = true
 			var alcance: float = T * (0.9 + (g - 1.0) * 0.5)
 			if d > alcance:
 				m["anim"] = float(m.get("anim", 0.0)) + dt * 9.0
-				var step: Vector2 = (pp - mp) / d * float(M["v"]) * 22.0 * dt
+				var step: Vector2 = (alvo_pos - mp) / d * float(M["v"]) * 22.0 * dt
 				if not solido(int((mp.x + step.x) / T), int(mp.y / T)):
 					m["x"] += step.x
 				if not solido(int(m["x"] / T), int((mp.y + step.y) / T)):
 					m["y"] += step.y
 			elif m["cd"] <= 0.0:
 				m["cd"] = 1.4
-				_monstro_ataca(m)
+				if alvo_id == 0:
+					_monstro_ataca(m)
+				else:
+					m["atq_t"] = 0.22
+					rede.monstro_ataca.rpc_id(alvo_id, mons.find(m))
 		else:
 			var home := Vector2(m["hx"], m["hy"])
 			var hd := mp.distance_to(home)
