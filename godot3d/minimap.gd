@@ -10,6 +10,8 @@ func _process(_dt: float) -> void:
 func _draw() -> void:
 	if jogo == null or jogo.tela != "jogo":
 		return
+	if jogo.bolsa and not grande:
+		return
 	var ms := 5.0 if grande else 1.4
 	var tam := get_viewport_rect().size
 	var ox := (tam.x - Data.MW * ms) / 2.0 if grande else tam.x - Data.MW * ms - 8.0

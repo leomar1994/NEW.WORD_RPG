@@ -361,6 +361,8 @@ func _montar_mapa() -> void:
 	var arv: Array = []
 	var pedras_tf: Array = []
 	var pedras_cr: Array = []
+	var tufo_tf: Array = []
+	var tufo_cr: Array = []
 	ruido_mapa = FastNoiseLite.new()
 	ruido_mapa.seed = 7
 	ruido_mapa.frequency = 0.05
@@ -393,6 +395,16 @@ func _montar_mapa() -> void:
 					topo = 0.02
 				else:
 					topo = float(h % 7) * 0.006
+				if t == 0 and h % 3 != 0 and Vector2(x - Data.VX, y - Data.VY).length() > 9.0:
+					for q in 2:
+						var hq: int = (h * (q + 3)) & 255
+						var ts := 0.7 + float(hq % 6) * 0.15
+						var tb := Basis.from_scale(Vector3(ts, ts * 1.4, ts)).rotated(Vector3.UP, float(hq) * 0.05)
+						tufo_tf.append(Transform3D(tb, Vector3(x + 0.15 + float(hq % 7) * 0.12, topo + 0.1, y + 0.15 + float(hq % 5) * 0.16)))
+						var gc := Color(pal[0]).lightened(0.05).lerp(Color(0.2, 0.4, 0.15), 0.5).darkened(0.25 + float(hq % 4) * 0.04)
+						if hq % 23 == 0:
+							gc = Color(0.7, 0.6, 0.2)
+						tufo_cr.append(gc)
 				if t == 1:
 					arv.append([x, y, h, Color(pal[1]).darkened(0.35)])
 				elif (t == 0 or t == 3) and h % 19 == 0 and Vector2(x - Data.VX, y - Data.VY).length() > 11.0:
@@ -405,6 +417,12 @@ func _montar_mapa() -> void:
 	var caixa := BoxMesh.new()
 	caixa.size = Vector3(1, 1, 1)
 	raiz_mapa.add_child(_mm(caixa, tf, cores, false, _mat_chao()))
+	var tufo := CylinderMesh.new()
+	tufo.top_radius = 0.0
+	tufo.bottom_radius = 0.07
+	tufo.height = 0.3
+	tufo.radial_segments = 4
+	raiz_mapa.add_child(_mm(tufo, tufo_tf, tufo_cr, false))
 	var pedra := SphereMesh.new()
 	pedra.radius = 0.5
 	pedra.height = 1.0
@@ -481,6 +499,8 @@ func _ponha(pai: Node3D, nome: String, pos: Vector3, rot_y: float, esc: Vector3,
 
 func _montar_casas() -> void:
 	casas.clear()
+	tochas.clear()
+	_poco(Vector3(VX - 3.4, 0, VY - 0.6))
 	for c in Data.CASAS:
 		var cx: float = float(c[0])
 		var cy: float = float(c[1])
@@ -535,6 +555,7 @@ func _montar_casas() -> void:
 		et.position = Vector3(mx, 3.4, mz)
 		no.add_child(et)
 		casas.append({"mats": mats_casa, "x": cx, "y": cy, "w": w, "h": h})
+		_tocha(Vector3(cx + w / 2.0 - 1.25, 0, cy + h + 0.25))
 		# cerca e carroça
 		if nome == "Mercador":
 			_ponha(no, "Prop_Wagon", Vector3(cx + w + 1.6, 0, cy + h * 0.5), PI / 2.0 + 0.3, Vector3(0.55, 0.55, 0.55), mats_casa)
@@ -546,6 +567,50 @@ func _montar_casas() -> void:
 			_ponha(no, "Prop_Crate", Vector3(cx + w - 0.5, 0, cy + h + 0.6), 0.4, Vector3(0.45, 0.45, 0.45), mats_casa)
 
 var vitrine: Node3D = null
+var tochas: Array = []
+
+func _tocha(pos: Vector3) -> void:
+	var t := Node3D.new()
+	t.position = pos
+	raiz_mapa.add_child(t)
+	_cil(t, 0.035, 0.05, 1.1, Vector3(0, 0.55, 0), Color("#4a2f1a"))
+	var topo := _cil(t, 0.07, 0.04, 0.12, Vector3(0, 1.14, 0), Color("#2a2a2a"))
+	topo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var fx := Node3D.new()
+	fx.position = Vector3(0, 1.0, 0)
+	fx.scale = Vector3(0.55, 0.55, 0.55)
+	t.add_child(fx)
+	_chamas_particulas(fx)
+	var luz := OmniLight3D.new()
+	luz.position = Vector3(0, 1.4, 0.2)
+	luz.light_color = Color(1.0, 0.62, 0.28)
+	luz.light_energy = 1.4
+	luz.omni_range = 4.5
+	luz.shadow_enabled = false
+	t.add_child(luz)
+	tochas.append(luz)
+
+func _poco(pos: Vector3) -> void:
+	var w := Node3D.new()
+	w.position = pos
+	raiz_mapa.add_child(w)
+	var anel := _cil(w, 0.62, 0.66, 0.55, Vector3(0, 0.27, 0), Color(0.4, 0.38, 0.36))
+	anel.name = "anel"
+	_cil(w, 0.5, 0.5, 0.02, Vector3(0, 0.5, 0), Color(0.05, 0.12, 0.2))
+	for sx in [-0.55, 0.55]:
+		_caixa(w, Vector3(0.09, 1.5, 0.09), Vector3(sx, 1.0, 0), Color("#4a2f1a"))
+	_caixa(w, Vector3(1.3, 0.08, 0.08), Vector3(0, 1.62, 0), Color("#4a2f1a"))
+	var te := MeshInstance3D.new()
+	var pr := PrismMesh.new()
+	pr.size = Vector3(1.5, 0.5, 1.1)
+	te.mesh = pr
+	te.position = Vector3(0, 1.88, 0)
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = Color("#6b2420")
+	mt.roughness = 0.85
+	te.material_override = mt
+	w.add_child(te)
+	_ponha(w, "Prop_Crate", Vector3(0.95, 0, 0.5), 0.5, Vector3(0.35, 0.35, 0.35), [])
 
 func alternar_vitrine() -> void:
 	if vitrine != null:
@@ -573,6 +638,10 @@ func alternar_vitrine() -> void:
 		vitrine.add_child(et)
 
 func _vitrine_atualizar() -> void:
+	var tk := Time.get_ticks_msec() / 1000.0
+	for i in tochas.size():
+		var l: OmniLight3D = tochas[i]
+		l.light_energy = 1.3 + sin(tk * 9.0 + i * 2.1) * 0.18 + sin(tk * 23.0 + i) * 0.1
 	if vitrine == null:
 		return
 	for c in vitrine.get_children():
