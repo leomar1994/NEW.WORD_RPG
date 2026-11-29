@@ -155,16 +155,48 @@ func cor(h: String) -> Color:
 var conta: Node
 var conta_ui: Control
 var online := false
+var menu_aviso := ""
 var menu_etapa := ""
 var menu_cls := ""
 var menu_fei: Array = []
 
 func _conta_pronta(on: bool) -> void:
 	online = on
-	if on:
-		arq_save = "user://reinos_%s.dat" % conta.uid.left(8)
-		var b: Dictionary = await conta.baixar()
-		if b.get("ok", false) and b.get("existe", false) and str(b["dados"]) != "":
+	if conta_ui != null:
+		conta_ui.queue_free()
+		conta_ui = null
+	menu_aviso = ""
+	if not on:
+		arq_save = "user://reinos_save.dat"
+		menu_etapa = ""
+		_mostrar_menu()
+		return
+	tela = "menu"
+	dlgl.text = "Carregando personagens..."
+	var bl: Dictionary = await conta.baixar_lista()
+	if not bl.get("ok", false):
+		menu_aviso = "⚠ " + str(bl.get("erro", "Falha ao carregar."))
+	var alvo: Dictionary = {}
+	for p in conta.lista:
+		if conta.pid != "" and p["id"] == conta.pid and str(p["classe"]) == "":
+			alvo = p
+	if alvo.is_empty() and conta.lista.size() == 1 and str(conta.lista[0]["classe"]) == "":
+		alvo = conta.lista[0]
+	if not alvo.is_empty():
+		_escolher_pers(alvo)
+		return
+	menu_etapa = "pers"
+	_mostrar_menu()
+
+func _escolher_pers(p: Dictionary) -> void:
+	conta.pid = str(p["id"])
+	conta.nome = str(p["nome"])
+	arq_save = "user://reinos_%s.dat" % conta.pid.left(8)
+	menu_aviso = ""
+	if str(p["classe"]) != "":
+		dlgl.text = "Baixando o personagem %s..." % conta.nome
+		var b: Dictionary = await conta.baixar_dados(conta.pid)
+		if b.get("ok", false) and str(b["dados"]) != "":
 			var parsed = JSON.parse_string(str(b["dados"]))
 			if parsed != null:
 				var d = JSON.to_native(parsed)
@@ -173,17 +205,50 @@ func _conta_pronta(on: bool) -> void:
 					if f != null:
 						f.store_var(d)
 						f.close()
-	else:
-		arq_save = "user://reinos_save.dat"
-	conta_ui.queue_free()
-	conta_ui = null
+						menu_etapa = ""
+						_carregar()
+						return
+		menu_aviso = "⚠ Não consegui baixar o save de %s. Tente de novo." % conta.nome
+		menu_etapa = "pers"
+		_mostrar_menu()
+		return
+	menu_etapa = ""
+	_mostrar_menu()
+
+func _novo_personagem_ui() -> void:
+	conta_ui = Control.new()
+	conta_ui.set_script(load("res://conta_ui.gd"))
+	conta_ui.set("conta", conta)
+	conta_ui.set("so_nome", true)
+	conta_ui.connect("pronto", _conta_pronta)
+	conta_ui.connect("voltar", _voltar_pers)
+	dlgl.get_parent().add_child(conta_ui)
+	tela = "conta"
+	dlgl.text = ""
+
+func _voltar_pers() -> void:
+	if conta_ui != null:
+		conta_ui.queue_free()
+		conta_ui = null
+	menu_etapa = "pers"
 	_mostrar_menu()
 
 func _mostrar_menu() -> void:
 	tela = "menu"
 	parado = true
-	var cab := "⚔  REINOS DE PIXEL  (Godot)\nRPG de ação com regras de D&D 5e. Cada missão cumprida abre novas terras.\n" + (("Conta: %s (%s) · progresso salvo no servidor\n\n" % [conta.nome, conta.email]) if online else "Modo offline (salvo só neste computador)\n\n")
-	if menu_etapa == "escola":
+	var cab := "⚔  REINOS DE PIXEL  (Godot)\nRPG de ação com regras de D&D 5e. Cada missão cumprida abre novas terras.\n" + (("Conta: %s · progresso salvo no servidor%s\n\n" % [conta.email, (" · Personagem: " + conta.nome) if (menu_etapa != "pers" and conta.nome != "") else ""]) if online else "Modo offline (salvo só neste computador)\n\n")
+	if menu_aviso != "":
+		cab += menu_aviso + "\n"
+	if menu_etapa == "pers":
+		var t := "Seus personagens (a conta guarda todos):\n"
+		var n := 0
+		for p in conta.lista:
+			n += 1
+			t += "  %d) %s — %s\n" % [n, p["nome"], ("%s nv %d" % [p["classe"], p["nivel"]]) if str(p["classe"]) != "" else "novo (escolher classe)"]
+		if conta.lista.size() < 9:
+			t += "\n  N) Criar novo personagem"
+		dlgl.text = cab + t
+	elif menu_etapa == "escola":
 		dlgl.text = cab + "Escola de magia do Mago:\n  1) Fogo (+INT +VIG)   2) Gelo (+INT +FÉ +RES)\n  3) Raio (+INT +DES)   4) Gravidade (+INT +MENTE)\n\n  Esc) voltar"
 	elif menu_etapa == "fei":
 		var nomes := ""
@@ -191,13 +256,23 @@ func _mostrar_menu() -> void:
 			nomes += Data.HAB[n]["n"] + "  "
 		dlgl.text = cab + "Feiticeiro da natureza: escolha 3 magias. Só terá essas até o fim\ndo jogo, mas elas ficam mais fortes a cada nível (poucos espaços).\n  1) Rajada de Vento   2) Tornado   3) Lança de Pedra   4) Abalo da Terra\n  5) Espinhos (prende)   6) Esporos (debuff)   7) Folhas Curativas   8) Pele de Casca (buff)\n\nEscolhidas (%d/3): %s\n  Esc) voltar" % [menu_fei.size(), nomes]
 	else:
-		dlgl.text = cab + "Escolha a classe:\n  1) Guerreiro   2) Mago   3) Ladino   4) Clérigo\n  5) Bruxo (necromante)   6) Feiticeiro (natureza)" + ("\n\n  7) Continuar jogo salvo (%s nv %d)" % [_info_save()[0], _info_save()[1]] if _tem_save() else "")
+		dlgl.text = cab + "Escolha a classe:\n  1) Guerreiro   2) Mago   3) Ladino   4) Clérigo\n  5) Bruxo (necromante)   6) Feiticeiro (natureza)" + ("\n\n  7) Continuar jogo salvo (%s nv %d)" % [_info_save()[0], _info_save()[1]] if (_tem_save() and not online) else "") + ("\n  Esc) trocar de personagem" if online else "")
 
 func _menu_tecla(k: int) -> void:
 	if k == KEY_ESCAPE and menu_etapa != "":
 		menu_etapa = ""
 		menu_fei = []
 		_mostrar_menu()
+		return
+	if k == KEY_ESCAPE and menu_etapa == "" and online:
+		menu_etapa = "pers"
+		_mostrar_menu()
+		return
+	if menu_etapa == "pers":
+		if k == KEY_N and conta.lista.size() < 9:
+			_novo_personagem_ui()
+		elif k >= KEY_1 and k <= KEY_9 and k - KEY_1 < conta.lista.size():
+			_escolher_pers(conta.lista[k - KEY_1])
 		return
 	if menu_etapa == "escola":
 		var esc := {KEY_1: "fogo", KEY_2: "gelo", KEY_3: "raio", KEY_4: "gravidade"}
@@ -232,7 +307,7 @@ func _menu_tecla(k: int) -> void:
 		menu_etapa = "fei"
 		menu_fei = []
 		_mostrar_menu()
-	elif k == KEY_7 and _tem_save():
+	elif k == KEY_7 and _tem_save() and not online:
 		_carregar()
 
 func _novo_jogo(cls: String, opt := {}) -> void:
@@ -273,6 +348,7 @@ func _novo_jogo(cls: String, opt := {}) -> void:
 	dlgl.text = ""
 	print("[tempo] novo jogo (gerar mapa e monstros): ", Time.get_ticks_msec() - tn, " ms")
 	_log("Bem-vindo! A Guilda (porta de baixo da vila) tem uma missão. Cada missão cumprida abre novas terras.", "#f1c40f")
+	_salvar()
 	_log("Controles: W anda, S recua, A/D giram o personagem e a câmera. Mouse: clique ataca/coleta, roda dá zoom. Dica: aperte E perto de árvores, minérios e ervas para coletar. Crie um Kit de Acampamento (bolsa > Criar) para descansar em terras distantes.", "#c9a24a")
 
 # ===================== SALVAR / CARREGAR =====================

@@ -53,3 +53,5 @@ A versão web está em `index.html` na raiz. Em Settings > Pages escolha "Deploy
 ## Conta e salvamento no servidor
 Ao abrir o jogo aparece a tela de conta: **Entrar**, **Criar conta** (e-mail, nome do personagem único, senha de 8+ caracteres) ou **Jogar offline**.
 O progresso é salvo no servidor (Supabase, tabela `reinos_personagens`, protegida por RLS: cada jogador só lê/grava o próprio personagem) a cada 30 s e com F9. Ao entrar, o save do servidor vira o save local e "7) Continuar" o carrega. Se o projeto Supabase exigir confirmação de e-mail, confirme pelo link recebido antes de entrar.
+
+Cada conta guarda até 9 personagens (tabela `reinos_personagens`, um save por personagem). Depois de entrar aparece a lista; "N" cria outro sem apagar os antigos, e Esc no menu de classes volta à lista. "Esqueci a senha" envia um código ao e-mail cadastrado (template "Reset password" do Supabase deve conter `{{ .Token }}`).

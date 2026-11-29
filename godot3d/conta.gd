@@ -11,6 +11,8 @@ var email := ""
 var nome := ""
 var http: HTTPRequest
 var ocupado := false
+var pid := ""
+var lista: Array = []
 
 func _ready() -> void:
 	http = HTTPRequest.new()
@@ -25,6 +27,8 @@ func sair() -> void:
 	refresh = ""
 	uid = ""
 	nome = ""
+	pid = ""
+	lista = []
 
 # Resultado: {"ok": bool, "code": int, "d": Variant, "erro": String}
 func _req(metodo: int, caminho: String, corpo = null, extra: Array = [], tentou_refresh := false) -> Dictionary:
@@ -65,6 +69,8 @@ func _msg_erro(d, code: int) -> String:
 	var ml := m.to_lower()
 	if "nome_em_uso" in ml or "duplicate" in ml or "unique" in ml:
 		return "Esse nome de personagem já está em uso."
+	if "limite_personagens" in ml:
+		return "Limite de 9 personagens por conta."
 	if "nome_invalido" in ml:
 		return "Nome inválido: use 3 a 16 letras, números, espaço ou _."
 	if "invalid login" in ml:
@@ -133,30 +139,62 @@ func entrar(em: String, senha: String) -> Dictionary:
 	_aplicar_sessao(r["d"])
 	return {"ok": true, "erro": ""}
 
-# Baixa a linha do personagem. {"ok","existe","nome","classe","nivel","dados"}
-func baixar() -> Dictionary:
-	var r := await _req(HTTPClient.METHOD_GET, "/rest/v1/reinos_personagens?select=nome,classe,nivel,dados_txt&user_id=eq." + uid)
+# Lista os personagens da conta: {"ok","lista":[{id,nome,classe,nivel}]}
+func baixar_lista() -> Dictionary:
+	var r := await _req(HTTPClient.METHOD_GET, "/rest/v1/reinos_personagens?select=id,nome,classe,nivel&user_id=eq." + uid + "&order=criado.asc")
 	if not r["ok"]:
-		return {"ok": false, "erro": r["erro"]}
-	if r["d"] is Array and (r["d"] as Array).size() > 0:
-		var l: Dictionary = r["d"][0]
-		nome = str(l.get("nome", ""))
-		return {"ok": true, "existe": true, "nome": nome, "classe": str(l.get("classe", "")), "nivel": int(l.get("nivel", 1)), "dados": str(l.get("dados_txt", "")) if l.get("dados_txt") != null else ""}
-	return {"ok": true, "existe": false, "nome": "", "classe": "", "nivel": 0, "dados": ""}
+		return {"ok": false, "erro": r["erro"], "lista": []}
+	var l: Array = []
+	if r["d"] is Array:
+		for x in r["d"]:
+			l.append({"id": str(x.get("id", "")), "nome": str(x.get("nome", "")), "classe": str(x.get("classe", "")) if x.get("classe") != null else "", "nivel": int(x.get("nivel", 1))})
+	lista = l
+	return {"ok": true, "erro": "", "lista": l}
 
-# Cria a linha do personagem (conta antiga sem personagem)
+# Baixa o save (texto JSON) de um personagem
+func baixar_dados(id: String) -> Dictionary:
+	var r := await _req(HTTPClient.METHOD_GET, "/rest/v1/reinos_personagens?select=dados_txt&id=eq." + id)
+	if not r["ok"]:
+		return {"ok": false, "erro": r["erro"], "dados": ""}
+	if r["d"] is Array and (r["d"] as Array).size() > 0 and r["d"][0].get("dados_txt") != null:
+		return {"ok": true, "erro": "", "dados": str(r["d"][0]["dados_txt"])}
+	return {"ok": true, "erro": "", "dados": ""}
+
+# Cria um personagem novo (a conta pode ter vários). Define pid/nome do atual.
 func criar_personagem(nm: String) -> Dictionary:
-	var r := await _req(HTTPClient.METHOD_POST, "/rest/v1/reinos_personagens", {"user_id": uid, "nome": nm}, ["Prefer: return=minimal"])
-	if r["ok"]:
+	var r := await _req(HTTPClient.METHOD_POST, "/rest/v1/reinos_personagens", {"user_id": uid, "nome": nm}, ["Prefer: return=representation"])
+	if r["ok"] and r["d"] is Array and (r["d"] as Array).size() > 0:
+		pid = str(r["d"][0].get("id", ""))
 		nome = nm
+		return {"ok": true, "erro": ""}
+	return {"ok": false, "erro": r["erro"] if r["erro"] != "" else "Não foi possível criar o personagem."}
+
+# Recuperar senha: o servidor envia um código ao e-mail cadastrado
+func recuperar(em: String) -> Dictionary:
+	var r := await _req(HTTPClient.METHOD_POST, "/auth/v1/recover", {"email": em})
 	return {"ok": r["ok"], "erro": r["erro"]}
+
+# Confere o código recebido e define a nova senha (já deixa a sessão aberta)
+func nova_senha(em: String, codigo: String, senha: String) -> Dictionary:
+	token = ""
+	var r := await _req(HTTPClient.METHOD_POST, "/auth/v1/verify", {"type": "recovery", "email": em, "token": codigo})
+	if not r["ok"] or not (r["d"] is Dictionary) or not r["d"].has("access_token"):
+		return {"ok": false, "erro": "Código inválido ou expirado." if r["erro"] == "" or r["code"] in [400, 401, 403, 422] else r["erro"]}
+	email = em
+	_aplicar_sessao(r["d"])
+	var r2 := await _req(HTTPClient.METHOD_PUT, "/auth/v1/user", {"password": senha})
+	if not r2["ok"]:
+		var er: String = r2["erro"]
+		sair()
+		return {"ok": false, "erro": er}
+	return {"ok": true, "erro": ""}
 
 # Envia o save (JSON). Ignora se já houver um envio em andamento.
 func enviar(classe: String, nivel: int, dados: String) -> bool:
-	if not logado() or ocupado:
+	if not logado() or ocupado or pid == "":
 		return false
 	ocupado = true
 	var corpo := {"classe": classe, "nivel": nivel, "dados_txt": dados, "atualizado": Time.get_datetime_string_from_system(true) + "Z"}
-	var r := await _req(HTTPClient.METHOD_PATCH, "/rest/v1/reinos_personagens?user_id=eq." + uid, corpo, ["Prefer: return=minimal"])
+	var r := await _req(HTTPClient.METHOD_PATCH, "/rest/v1/reinos_personagens?id=eq." + pid, corpo, ["Prefer: return=minimal"])
 	ocupado = false
 	return r["ok"]

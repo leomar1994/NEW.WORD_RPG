@@ -2,6 +2,7 @@ extends Control
 # Tela de conta: Entrar / Criar conta / Jogar offline. Sinal "pronto" quando o jogador segue para o menu.
 
 signal pronto(online: bool)
+signal voltar
 
 var conta: Node
 var modo := "entrar"   # entrar | criar | nome
@@ -19,6 +20,11 @@ var linha_s2: Control
 var linha_em: Control
 var linha_s1: Control
 var envio := false
+var so_nome := false
+var b_esq: Button
+var linha_cod: Control
+var cod: LineEdit
+var b_voltar: Button
 const ARQ_EMAIL := "user://reinos_email.txt"
 
 func _ready() -> void:
@@ -52,6 +58,9 @@ func _ready() -> void:
 	nm = linha_nm.get_meta("le")
 	nm.placeholder_text = "3 a 16 letras/números"
 	nm.max_length = 16
+	linha_cod = _campo(vb, "Código do e-mail")
+	cod = linha_cod.get_meta("le")
+	cod.placeholder_text = "código recebido por e-mail"
 	linha_s1 = _campo(vb, "Senha")
 	s1 = linha_s1.get_meta("le")
 	s1.secret = true
@@ -71,17 +80,35 @@ func _ready() -> void:
 	b_troca = Button.new()
 	b_troca.pressed.connect(_trocar)
 	vb.add_child(b_troca)
+	b_esq = Button.new()
+	b_esq.text = "Esqueci a senha"
+	b_esq.pressed.connect(func(): _modo("recuperar"))
+	vb.add_child(b_esq)
+	b_voltar = Button.new()
+	b_voltar.text = "Voltar"
+	b_voltar.pressed.connect(_voltar)
+	vb.add_child(b_voltar)
 	b_off = Button.new()
 	b_off.text = "Jogar offline (sem conta, salva só neste computador)"
 	b_off.pressed.connect(func(): pronto.emit(false))
 	vb.add_child(b_off)
 	# Enter envia; Tab já anda entre campos
-	for le in [em, nm, s1, s2]:
+	for le in [em, nm, s1, s2, cod]:
 		le.text_submitted.connect(func(_t): _enviar())
 	if FileAccess.file_exists(ARQ_EMAIL):
 		var f := FileAccess.open(ARQ_EMAIL, FileAccess.READ)
 		if f != null:
 			em.text = f.get_as_text().strip_edges()
+	if so_nome:
+		_modo("nome")
+	else:
+		_modo("entrar")
+
+func _voltar() -> void:
+	if so_nome or modo == "nome":
+		if so_nome:
+			voltar.emit()
+			return
 	_modo("entrar")
 
 func _campo(pai: Node, rot: String) -> Control:
@@ -100,11 +127,16 @@ func _campo(pai: Node, rot: String) -> Control:
 
 func _modo(m: String) -> void:
 	modo = m
-	linha_em.visible = m != "nome"
-	linha_s1.visible = m != "nome"
-	linha_nm.visible = m != "entrar"
-	linha_s2.visible = m == "criar"
-	b_troca.visible = m != "nome"
+	linha_em.visible = m in ["entrar", "criar", "recuperar", "codigo"]
+	linha_s1.visible = m in ["entrar", "criar", "codigo"]
+	linha_nm.visible = m in ["criar", "nome"]
+	linha_s2.visible = m in ["criar", "codigo"]
+	linha_cod.visible = m == "codigo"
+	b_troca.visible = m in ["entrar", "criar"]
+	b_esq.visible = m == "entrar"
+	b_off.visible = m in ["entrar", "criar"] and not so_nome
+	b_voltar.visible = (m in ["recuperar", "codigo"]) or so_nome
+	s1.placeholder_text = "mínimo 8 caracteres" if m != "codigo" else "nova senha (mínimo 8)"
 	if m == "entrar":
 		tit.text = "Entrar na sua conta"
 		b_ok.text = "Entrar"
@@ -113,11 +145,22 @@ func _modo(m: String) -> void:
 		tit.text = "Criar conta nova"
 		b_ok.text = "Criar conta e personagem"
 		b_troca.text = "Já tenho conta → Entrar"
+	elif m == "recuperar":
+		tit.text = "Recuperar senha"
+		b_ok.text = "Enviar código para o e-mail"
+	elif m == "codigo":
+		tit.text = "Digite o código e a nova senha"
+		b_ok.text = "Trocar senha e entrar"
 	else:
-		tit.text = "Escolha o nome do seu personagem"
-		b_ok.text = "Confirmar nome"
+		tit.text = "Nome do novo personagem"
+		b_ok.text = "Criar personagem"
 	msg.text = ""
-	(em if m != "nome" else nm).grab_focus()
+	if m in ["nome"]:
+		nm.grab_focus()
+	elif m == "codigo":
+		cod.grab_focus()
+	else:
+		em.grab_focus()
 
 func _trocar() -> void:
 	_modo("criar" if modo == "entrar" else "entrar")
@@ -127,6 +170,8 @@ func _ocupar(v: bool) -> void:
 	b_ok.disabled = v
 	b_troca.disabled = v
 	b_off.disabled = v
+	b_esq.disabled = v
+	b_voltar.disabled = v
 
 func _erro(t: String) -> void:
 	msg.add_theme_color_override("font_color", Color("#ff9f80"))
@@ -166,6 +211,46 @@ func _enviar() -> void:
 		return
 	if not ("@" in e and "." in e):
 		_erro("Digite um e-mail válido.")
+		return
+	if modo == "recuperar":
+		_ocupar(true)
+		_info("Enviando...")
+		var rc: Dictionary = await conta.recuperar(e)
+		_ocupar(false)
+		if not rc["ok"]:
+			_erro(rc["erro"])
+			return
+		_modo("codigo")
+		_info("Se esse e-mail tiver conta, enviamos um código. Digite-o abaixo com a nova senha (pode levar 1 minuto; veja o spam).")
+		return
+	if modo == "codigo":
+		if cod.text.strip_edges().length() < 4:
+			_erro("Digite o código recebido por e-mail.")
+			return
+		if s1.text.length() < 8:
+			_erro("A nova senha precisa ter pelo menos 8 caracteres.")
+			return
+		if s1.text != s2.text:
+			_erro("As senhas não são iguais.")
+			return
+		_ocupar(true)
+		_info("Trocando a senha...")
+		var rn: Dictionary = await conta.nova_senha(e, cod.text.strip_edges(), s1.text)
+		if not rn["ok"]:
+			_ocupar(false)
+			_erro(rn["erro"])
+			return
+		_lembrar(e)
+		var bl: Dictionary = await conta.baixar_lista()
+		_ocupar(false)
+		if not bl["ok"]:
+			_erro(bl["erro"])
+			return
+		if (bl["lista"] as Array).is_empty():
+			_modo("nome")
+			_info("Senha trocada! Escolha o nome do seu primeiro personagem.")
+			return
+		pronto.emit(true)
 		return
 	if s1.text.length() < 8:
 		_erro("A senha precisa ter pelo menos 8 caracteres.")
@@ -208,12 +293,12 @@ func _enviar() -> void:
 		_erro(r2["erro"])
 		return
 	_lembrar(e)
-	var b: Dictionary = await conta.baixar()
+	var b: Dictionary = await conta.baixar_lista()
 	_ocupar(false)
 	if not b["ok"]:
 		_erro(b["erro"])
 		return
-	if not b["existe"]:
+	if (b["lista"] as Array).is_empty():
 		_modo("nome")
 		_info("Conta sem personagem. Escolha um nome para ele.")
 		return
