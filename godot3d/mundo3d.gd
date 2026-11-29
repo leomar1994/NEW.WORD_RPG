@@ -1218,6 +1218,10 @@ func _pose_proc(no: Node3D, tipo: String, fase: float, prog: float, anda: bool =
 	_girar(no, sk, b["leftforearm"], X, _suave(no, "lf", antebr_e, k_braco))
 	_girar(no, sk, b["head"], Y, _suave(no, "hd", -tw * 0.4, 10.0))
 
+# multiplica a velocidade da animação de caminhar (ajuste se os pés deslizarem)
+const ANDAR_ESCALA := 2.4
+var anda_vel := 110.0
+
 func _anim_glb(no: Node3D, tipo: String, fase: float = 0.0, prog: float = 0.0, anda: bool = false) -> void:
 	if no.has_meta("skel"):
 		_pose_proc(no, tipo, fase, prog, anda)
@@ -1238,7 +1242,7 @@ func _anim_glb(no: Node3D, tipo: String, fase: float = 0.0, prog: float = 0.0, a
 			if ap.current_animation != nome or not ap.is_playing():
 				ap.play(nome, 0.12)
 		else:
-			ap.speed_scale = 1.0
+			ap.speed_scale = ANDAR_ESCALA * clampf(anda_vel / 110.0, 0.3, 1.2) if tipo == "andar" else 1.0
 			if ap.current_animation != nome:
 				ap.play(nome, 0.25)
 		return
@@ -1490,13 +1494,16 @@ func _luzes(pp: Vector2) -> void:
 var zoom_v := 13.0
 const QUALIDADE_ALTA := false
 
+var cam_yaw := PI
+
 func _camera(pp: Vector2) -> void:
 	var sh: float = jogo.shake
 	var alvo := Vector3(pp.x, 0.6, pp.y)
 	var pitch := deg_to_rad(50.0)
 	zoom_v = lerpf(zoom_v, float(jogo.zoom), 0.18)
 	var dist := zoom_v
-	var off := Vector3(0, sin(pitch), cos(pitch)) * dist
+	cam_yaw = lerp_angle(cam_yaw, float(jogo.P["rumo"]), 0.12)
+	var off := Vector3(-sin(cam_yaw) * cos(pitch), sin(pitch), -cos(cam_yaw) * cos(pitch)) * dist
 	var tre := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * sh * 0.35
 	cam.position = alvo + off + tre
 	cam.look_at(alvo + tre, Vector3.UP)
@@ -1517,9 +1524,7 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 		add_child(heroi)
 		pant = pp
 	_equip_visual(P)
-	var alvo_mira: Vector2 = (jogo.mira as Vector2) / float(T) - pp
-	if alvo_mira.length() > 0.15:
-		heroi_yaw = atan2(alvo_mira.x, alvo_mira.y)
+	heroi_yaw = float(P["rumo"])
 	pant = pp
 	var atq: float = P["atq_t"]
 	var al = jogo.alvo_atual
@@ -1536,6 +1541,7 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 	var an: float = P["anim"]
 	var sw := sin(an) * 0.75 if mov else 0.0
 	var respira := sin(Time.get_ticks_msec() / 400.0) * 0.03
+	anda_vel = float(P.get("vel", 110.0)) if mov else 110.0
 	if heroi.has_meta("glb"):
 		var def: bool = P.get("def", false)
 		_anim_glb(heroi, "atacar" if atq > 0.0 else ("defender" if def else ("andar" if mov else "idle")), an, 1.0 - atq / 0.4, mov)

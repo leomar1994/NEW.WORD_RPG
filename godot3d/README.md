@@ -26,3 +26,8 @@ A versão web está em `index.html` na raiz. Em Settings > Pages escolha "Deploy
 - **Ferramentas** (aba Criar da bolsa; basta tê-las na bolsa): Machado e Picareta *Simples* (madeira + osso) coletam 25% mais rápido; os *de Ferro* coletam 50% mais rápido e rendem +1 por coleta. Veios de minério **exigem picareta**; árvores sem machado levam 60% mais tempo.
 - **Itens do deserto:** a *Gema Solar* cai das ossadas antigas, de escorpiões gigantes e de múmias. Com ela: Lâmina Solar (+3 dano), Cajado Solar (+3 dano) e Manto do Nômade (+2 CA) na aba Criar.
 - **Teste:** F6 teleporta até um recurso (e dá materiais e um kit); F7 libera a próxima terra e vai até ela.
+
+## Controles (atualizado)
+- **W** anda para a frente, **S** recua, **A / D** giram o personagem e a câmera acompanha por trás.
+- **Mouse:** clique esquerdo ataca (ou coleta um recurso perto), botão direito/Shift defende, roda = zoom. O mouse não move mais a câmera nem mira: o personagem ataca o inimigo à sua frente.
+- A velocidade da animação de caminhar acompanha a velocidade real (ajuste `ANDAR_ESCALA` em `mundo3d.gd` se os pés deslizarem).

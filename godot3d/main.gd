@@ -151,7 +151,7 @@ func _novo_jogo(cls: String) -> void:
 	var pv: int = int(c["pv"]) + Data.modv(int(a["con"]))
 	P = {"cls": cls, "nivel": 1, "xp": 0, "ouro": 20, "x": VX * T + 16.0, "y": (VY + 1) * T * 1.0, "a": a,
 		"pvmax": pv, "pv": pv, "cdA": 0.0, "cdF": 0.0, "slots": 2, "face": 1,
-		"inv": _inv_inicial(), "eq": {"arma": "", "corpo": "", "mochila": ""}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0, "def": false}
+		"inv": _inv_inicial(), "eq": {"arma": "", "corpo": "", "mochila": ""}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0, "def": false, "rumo": PI, "vel": 0.0}
 	bau = {}
 	aba = 0
 	bscroll = 0
@@ -168,7 +168,7 @@ func _novo_jogo(cls: String) -> void:
 	dlgl.text = ""
 	print("[tempo] novo jogo (gerar mapa e monstros): ", Time.get_ticks_msec() - tn, " ms")
 	_log("Bem-vindo! A Guilda (porta de baixo da vila) tem uma missão. Cada missão cumprida abre novas terras.", "#f1c40f")
-	_log("Dica: aperte E perto de árvores, minérios e ervas para coletar. Crie um Kit de Acampamento (bolsa > Criar) para descansar em terras distantes.", "#c9a24a")
+	_log("Controles: W anda, S recua, A/D giram o personagem e a câmera. Mouse: clique ataca/coleta, roda dá zoom. Dica: aperte E perto de árvores, minérios e ervas para coletar. Crie um Kit de Acampamento (bolsa > Criar) para descansar em terras distantes.", "#c9a24a")
 
 # ===================== SALVAR / CARREGAR =====================
 const ARQ_SAVE := "user://reinos_save.dat"
@@ -217,6 +217,8 @@ func _carregar() -> void:
 	P["atq_t"] = 0.0
 	P["dano_t"] = 0.0
 	P["def"] = false
+	P["rumo"] = float(P.get("rumo", PI))
+	P["vel"] = 0.0
 	if int(P["pv"]) <= 0:
 		P["pv"] = int(P["pvmax"])
 	aba = 0
@@ -591,6 +593,10 @@ func _usar_q() -> void:
 	var c: Dictionary = Data.CLASSES[P["cls"]]
 	var m = _perto_mira(float(c["alc"]) + 0.4)
 	P["cdA"] = 0.6
+	if m == null and _no_perto() != null:
+		P["cdA"] = 0.0
+		_iniciar_coleta()
+		return
 	if m == null:
 		P["atq_t"] = 0.4    # golpe no ar
 		if c["mira"] == "int":
@@ -1125,7 +1131,7 @@ func _perto_mira(raio: float):
 		var ang := 0.0
 		if tem_mira and d > 0.001:
 			ang = absf(dir.angle_to(v))
-			if ang > 1.05:
+			if ang > 1.25:
 				continue
 		var sc := d * (1.0 + ang * 2.0)
 		if sc < bs:
@@ -1361,9 +1367,9 @@ func _process(dt: float) -> void:
 		t_autosave = 0.0
 		_salvar()
 	som.fogo_dist(Vector2(float(P["x"]) / Data.T - VX, float(P["y"]) / Data.T - VY).length())
-	var ch := _chao(get_viewport().get_mouse_position())
-	if ch != Vector2.INF:
-		mira = ch
+	# a mira é sempre à frente do personagem (WASD move e gira; o mouse só ataca/coleta/zoom)
+	var fr := Vector2(sin(float(P["rumo"])), cos(float(P["rumo"])))
+	mira = Vector2(P["x"], P["y"]) + fr * T * 3.0
 	var sobre_bolsa: bool = bolsa and bolsa_rect().has_point(get_viewport().get_mouse_position())
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and dlg == "" and not sobre_bolsa and Time.get_ticks_msec() > ignora_clique:
 		_usar_q()
@@ -1373,22 +1379,29 @@ func _process(dt: float) -> void:
 	P["dano_t"] = max(0.0, P["dano_t"] - dt)
 	P["def"] = dlg == "" and P["pv"] > 0 and not sobre_bolsa and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_key_pressed(KEY_SHIFT))
 	P["mov"] = false
+	P["vel"] = 0.0
 	if dlg == "" and P["pv"] > 0:
-		var v := Vector2.ZERO
-		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): v.x += 1
-		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): v.x -= 1
-		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): v.y += 1
-		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): v.y -= 1
-		if v != Vector2.ZERO:
+		# A/D giram o personagem (e a câmera acompanha); W anda para a frente, S para trás
+		var gira := 0.0
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): gira += 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): gira -= 1.0
+		var fw := 0.0
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): fw += 1.0
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): fw -= 1.0
+		if gira != 0.0 and colh == null:
+			P["rumo"] = wrapf(float(P["rumo"]) + gira * 2.4 * dt, -PI, PI)
+		if fw != 0.0:
+			var base := (60.0 if P.get("def", false) else 110.0) * (0.65 if carga() > capacidade() else 1.0)
+			var vel := base if fw > 0.0 else base * 0.6
 			P["mov"] = true
-			P["anim"] += dt * 10.0
-			v = v.normalized() * (60.0 if P.get("def", false) else 110.0) * (0.65 if carga() > capacidade() else 1.0) * dt
+			P["vel"] = vel
+			P["anim"] += dt * 10.0 * (vel / 110.0)
+			var dir := Vector2(sin(float(P["rumo"])), cos(float(P["rumo"]))) * fw
+			var v := dir * vel * dt
 			if _livre(P["x"] + v.x, P["y"]):
 				P["x"] += v.x
 			if _livre(P["x"], P["y"] + v.y):
 				P["y"] += v.y
-			if v.x != 0:
-				P["face"] = 1 if v.x > 0 else -1
 	if seguro() and P["pv"] < P["pvmax"]:
 		nota += dt
 		if nota > 0.5:
