@@ -12,7 +12,7 @@ func _draw() -> void:
 		return
 	if jogo.bolsa and not grande:
 		return
-	var ms := 5.0 if grande else 1.4
+	var ms := 4.2 if grande else 1.0
 	var tam := get_viewport_rect().size
 	var ox := (tam.x - Data.MW * ms) / 2.0 if grande else tam.x - Data.MW * ms - 8.0
 	var oy := (tam.y - Data.MH * ms) / 2.0 + 8.0 if grande else 8.0

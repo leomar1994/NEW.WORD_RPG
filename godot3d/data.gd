@@ -2,13 +2,13 @@ class_name Data
 # Dados do jogo (regras de D&D 5e simplificadas), iguais à versão web.
 
 const T := 32
-const MW := 170
-const MH := 130
-const VX := 85
-const VY := 65
-const R_INI := 30.0
+const MW := 180
+const MH := 180
+const VX := 90
+const VY := 90
+const R_INI := 46.0
 const R_REG := 24.0
-const SLOTS := [Vector2(0,-44), Vector2(44,0), Vector2(0,44), Vector2(-44,0), Vector2(31,-31), Vector2(31,31), Vector2(-31,31), Vector2(-31,-31)]
+const SLOTS := [Vector2(0,-60), Vector2(60,0), Vector2(0,60), Vector2(-60,0), Vector2(42,-42), Vector2(42,42), Vector2(-42,42), Vector2(-42,-42)]
 
 const CLASSES := {
 	"Guerreiro": {"cor": "#c0392b", "pv": 10, "atr": {"for": 15, "des": 12, "con": 14, "int": 8, "sab": 10, "car": 10}, "mira": "for", "dado": 8, "alc": 1.7, "ca": 16, "arma": "Espada longa 1d8", "f": "Golpe Poderoso (+1 dado, recarga 5s)", "cd": 5.0, "slot": 0},
@@ -74,8 +74,8 @@ const ITENS := {"pocao": ["Poção de Cura", 25], "grande": ["Poção de Cura Ma
 
 # casas: x, y, largura, altura, nome
 const CASAS := [
-	[VX - 7, VY - 5, 4, 3, "Ferreiro"], [VX + 4, VY - 5, 4, 3, "Mercador"], [VX - 7, VY + 3, 4, 3, "Casa"],
-	[VX + 4, VY + 3, 4, 3, "Sua casa"], [VX - 2, VY - 8, 5, 3, "Templo"], [VX - 2, VY + 5, 5, 3, "Guilda"],
+	[VX - 13, VY - 8, 4, 3, "Ferreiro"], [VX + 9, VY - 8, 4, 3, "Mercador"], [VX - 13, VY + 6, 4, 3, "Casa"],
+	[VX + 9, VY + 6, 4, 3, "Sua casa"], [VX - 3, VY - 14, 5, 3, "Templo"], [VX - 3, VY + 11, 5, 3, "Guilda"],
 ]
 
 static func modv(v: int) -> int:
@@ -132,3 +132,6 @@ const RECEITAS := [
 	{"r": "mochila_media", "i": {"couro": 10, "pano": 4}},
 	{"r": "mochila_grande", "i": {"couro": 16, "pano": 8, "ferro": 2}},
 ]
+
+# raio (em tiles) da vila segura
+const R_VILA := 20.0

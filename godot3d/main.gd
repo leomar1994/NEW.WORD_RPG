@@ -253,8 +253,8 @@ func _gerar_mapa() -> void:
 				t = 3
 			elif v > 0.64:
 				t = 1
-			if dist < 12:
-				t = 5 if dist < 9 else 0
+			if dist < 24:
+				t = 5 if dist < 19 else 0
 			linha[x] = t
 		mapa.append(linha)
 	for s in Data.SLOTS:
@@ -307,7 +307,7 @@ func _ponto_livre(cx: float, cy: float, r: float):
 		var d := sqrt(randf()) * r
 		var x := int(round(cx + cos(a) * d))
 		var y := int(round(cy + sin(a) * d))
-		if x > 1 and y > 1 and x < MW - 2 and y < MH - 2 and not solido(x, y) and mapa[y][x] != 4 and Vector2(x - VX, y - VY).length() > 14:
+		if x > 1 and y > 1 and x < MW - 2 and y < MH - 2 and not solido(x, y) and mapa[y][x] != 4 and Vector2(x - VX, y - VY).length() > 27:
 			return Vector2(x, y)
 	return null
 
@@ -320,16 +320,16 @@ func _povoar_inicial() -> void:
 	mons = []
 	var n := 0
 	var t := 0
-	while n < 48 and t < 3000:
+	while n < 80 and t < 8000:
 		t += 1
 		var p = _ponto_livre(VX, VY, Data.R_INI - 2)
 		if p == null:
 			continue
 		var dist: float = (p as Vector2).distance_to(Vector2(VX, VY))
-		if dist < 16:
+		if dist < 28:
 			continue
 		var pool: Array = Data.POOL["vale"]
-		if dist < 24:
+		if dist < 36:
 			pool = pool.slice(0, 2)
 		mons.append(_novo_mon(pool.pick_random(), p))
 		n += 1
@@ -343,7 +343,7 @@ func _povoar_regiao(reg: Dictionary) -> void:
 			mons.append(_novo_mon(pool.pick_random(), p))
 
 func _spawn_missao(m: Dictionary) -> void:
-	var c := Vector2(VX, VY - 20)
+	var c := Vector2(VX, VY - 40)
 	for r in regs:
 		if r["nome"] == m["regiao"]:
 			c = Vector2(VX, VY) + Data.SLOTS[int(r["k"])]
@@ -918,9 +918,9 @@ func _monstro_ataca(m: Dictionary) -> void:
 # ===================== NPCs =====================
 func _npcs() -> Array:
 	return [
-		{"id": "mercador", "x": VX + 5.5, "y": VY - 1.2, "cor": "#9b59b6", "n": "Mercadora Lia"},
-		{"id": "sacerdote", "x": VX, "y": VY - 5.2, "cor": "#ecf0f1", "n": "Sacerdotisa Ana"},
-		{"id": "guilda", "x": VX, "y": VY + 4.2, "cor": "#e67e22", "n": "Capitã Vera (Guilda)"},
+		{"id": "mercador", "x": VX + 10.5, "y": VY - 4.2, "cor": "#9b59b6", "n": "Mercadora Lia"},
+		{"id": "sacerdote", "x": VX, "y": VY - 10.2, "cor": "#ecf0f1", "n": "Sacerdotisa Ana"},
+		{"id": "guilda", "x": VX, "y": VY + 10.2, "cor": "#e67e22", "n": "Capitã Vera (Guilda)"},
 	]
 
 # Ponto do chão (em pixels do jogo) sob o mouse; devolve Vector2.INF se não der para calcular.
@@ -1002,7 +1002,7 @@ func _falar() -> void:
 		aba = 3
 		bscroll = 0
 		return
-	if Vector2(P["x"] - (VX + 6) * T, P["y"] - (VY + 4.7) * T).length() < T * 2:
+	if Vector2(P["x"] - (VX + 11) * T, P["y"] - (VY + 7.7) * T).length() < T * 2:
 		P["pv"] = P["pvmax"]
 		P["slots"] = _slots_max()
 		P["casa"] = true
@@ -1072,7 +1072,7 @@ func _livre(x: float, y: float) -> bool:
 
 func seguro() -> bool:
 	var p := Vector2(P["x"], P["y"])
-	return p.distance_to(Vector2(VX * T, VY * T)) < T * 3 or p.distance_to(Vector2(VX * T + T * 2, (VY - 6) * T)) < T * 3.2
+	return p.distance_to(Vector2(VX * T, VY * T)) < T * Data.R_VILA
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed and tela == "jogo":
@@ -1240,7 +1240,7 @@ func _process(dt: float) -> void:
 			if int(rj["pv"]) <= 0:
 				continue
 			var rp := Vector2(rj["x"], rj["y"])
-			if rp.distance_to(Vector2(VX * T, VY * T)) < T * 3 or rp.distance_to(Vector2(VX * T + T * 2, (VY - 6) * T)) < T * 3.2:
+			if rp.distance_to(Vector2(VX * T, VY * T)) < T * Data.R_VILA:
 				continue
 			var rd := mp.distance_to(rp)
 			if rd < d:

@@ -395,7 +395,7 @@ func _montar_mapa() -> void:
 					topo = 0.02
 				else:
 					topo = float(h % 7) * 0.006
-				if t == 0 and h % 3 != 0 and Vector2(x - Data.VX, y - Data.VY).length() > 9.0:
+				if t == 0 and h % 3 != 0 and Vector2(x - Data.VX, y - Data.VY).length() > 19.0:
 					for q in 2:
 						var hq: int = (h * (q + 3)) & 255
 						var ts := 0.7 + float(hq % 6) * 0.15
@@ -407,7 +407,7 @@ func _montar_mapa() -> void:
 						tufo_cr.append(gc)
 				if t == 1:
 					arv.append([x, y, h, Color(pal[1]).darkened(0.35)])
-				elif (t == 0 or t == 3) and h % 19 == 0 and Vector2(x - Data.VX, y - Data.VY).length() > 11.0:
+				elif (t == 0 or t == 3) and h % 19 == 0 and Vector2(x - Data.VX, y - Data.VY).length() > 25.0:
 					var rs := 0.18 + float(h % 7) * 0.05
 					pedras_tf.append(Transform3D(Basis.from_scale(Vector3(rs * 1.4, rs, rs * 1.1)).rotated(Vector3.UP, float(h) * 0.1), Vector3(x + 0.5 + float(h % 5) * 0.06, rs * 0.4 + topo, y + 0.5)))
 					pedras_cr.append(Color(0.36, 0.34, 0.32).darkened(float(h % 30) / 255.0))
