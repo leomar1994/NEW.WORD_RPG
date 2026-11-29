@@ -1024,6 +1024,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 				_log("Mouse solto da janela (Esc de novo para prender)." if mouse_livre else "Mouse preso na janela.", "#f1c40f")
 		KEY_MINUS, KEY_KP_SUBTRACT: zoom = clampf(zoom + 1.5, 6.0, 26.0)
 		KEY_EQUAL, KEY_KP_ADD: zoom = clampf(zoom - 1.5, 6.0, 26.0)
+		KEY_K: mundo.call("alternar_vitrine")
 		KEY_M: minimapa.set("grande", not minimapa.get("grande"))
 
 func _process(dt: float) -> void:

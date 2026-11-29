@@ -545,13 +545,79 @@ func _montar_casas() -> void:
 		if nome != "Templo" and nome != "Guilda":
 			_ponha(no, "Prop_Crate", Vector3(cx + w - 0.5, 0, cy + h + 0.6), 0.4, Vector3(0.45, 0.45, 0.45), mats_casa)
 
+var vitrine: Node3D = null
+
+func alternar_vitrine() -> void:
+	if vitrine != null:
+		vitrine.queue_free()
+		vitrine = null
+		return
+	vitrine = Node3D.new()
+	add_child(vitrine)
+	var ids: Array = Data.MON.keys()
+	for i in ids.size():
+		var id: String = ids[i]
+		var anel := 0 if i < 8 else 1
+		var k := i if i < 8 else i - 8
+		var n_anel := 8 if anel == 0 else maxi(1, ids.size() - 8)
+		var r := 2.3 if anel == 0 else 3.9
+		var ang := float(k) / float(n_anel) * TAU + (0.0 if anel == 0 else 0.35)
+		var m := _monstro_modelo(id, Data.MON[id])
+		if m == null:
+			continue
+		m.position = Vector3(VX + cos(ang) * r, 0, VY + sin(ang) * r)
+		m.rotation.y = -ang - PI / 2.0
+		vitrine.add_child(m)
+		var et := _etiqueta(str(Data.MON[id]["n"]), 32, Color("#e8d9a8"))
+		et.position = m.position + Vector3(0, 2.0, 0)
+		vitrine.add_child(et)
+
+func _vitrine_atualizar() -> void:
+	if vitrine == null:
+		return
+	for c in vitrine.get_children():
+		if c is Node3D and c.has_meta("glb"):
+			_anim_glb(c, "idle")
+
 func _montar_fogueira() -> void:
 	var f := Node3D.new()
 	f.position = Vector3(VX, 0, VY)
 	add_child(f)
-	for i in 3:
-		var t := _cil(f, 0.07, 0.07, 0.9, Vector3(0, 0.12, 0), Color("#3a2410"))
-		t.rotation = Vector3(PI / 2.0, float(i) * 1.05, 0)
+	var malha = load("res://modelos/fogueira/campfire.obj") if ResourceLoader.exists("res://modelos/fogueira/campfire.obj") else null
+	if malha is Mesh:
+		var lenha := MeshInstance3D.new()
+		lenha.mesh = malha
+		var ml := StandardMaterial3D.new()
+		ml.albedo_texture = load("res://modelos/fogueira/texture.jpg")
+		ml.roughness = 0.9
+		ml.emission_enabled = true
+		ml.emission_texture = ml.albedo_texture
+		ml.emission_energy_multiplier = 0.5
+		lenha.mesh = malha
+		lenha.material_override = ml
+		lenha.scale = Vector3(0.035, 0.035, 0.035)
+		lenha.position = Vector3(0.1, 0.02, -0.05)
+		f.add_child(lenha)
+	else:
+		for i in 3:
+			var t := _cil(f, 0.07, 0.07, 0.9, Vector3(0, 0.12, 0), Color("#3a2410"))
+			t.rotation = Vector3(PI / 2.0, float(i) * 1.05, 0)
+	# anel de pedras
+	for i in 10:
+		var ang := float(i) / 10.0 * TAU
+		var pe := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.16
+		sm.height = 0.24
+		pe.mesh = sm
+		var mp := StandardMaterial3D.new()
+		var tom := 0.34 + 0.07 * float(i % 3)
+		mp.albedo_color = Color(tom, tom, tom + 0.03)
+		mp.roughness = 1.0
+		pe.material_override = mp
+		pe.position = Vector3(cos(ang) * 0.62, 0.08, sin(ang) * 0.62)
+		pe.scale = Vector3(1.0 + 0.2 * float(i % 2), 0.7, 1.0)
+		f.add_child(pe)
 	var cores := [Color("#c0481a"), Color("#e67e22"), Color("#f6d35a")]
 	for i in 3:
 		var ch := _cil(f, 0.0, 0.28 - i * 0.07, 0.9 - i * 0.2, Vector3(0, 0.55 + i * 0.05, 0), cores[i], 2.2)
@@ -1226,6 +1292,7 @@ func _process(dt: float) -> void:
 	_monstros_atualizar(pp, dt)
 	_npcs_atualizar()
 	_casas_atualizar(pp, dt)
+	_vitrine_atualizar()
 	_efeitos()
 
 func _luzes(pp: Vector2) -> void:
