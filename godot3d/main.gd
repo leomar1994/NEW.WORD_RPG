@@ -1274,6 +1274,12 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_9: _usar_slot(8)
 		KEY_0: _usar_slot(9)
 		KEY_E: _falar()
+		KEY_F12:
+			# atalho de teste: encolhe a janela e alterna entre esquerda/direita (teste com 2 instâncias)
+			var jan := get_window()
+			jan.mode = Window.MODE_WINDOWED
+			jan.size = Vector2i(700, 460)
+			jan.position = Vector2i(20 if jan.position.x > 400 else 740, 60)
 		KEY_F7:
 			# atalho de teste: libera a próxima terra e teleporta até ela
 			var slotn := _slot_livre()
