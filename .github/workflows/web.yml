@@ -20,6 +20,9 @@ jobs:
           version: 4.7.2
           use-dotnet: false
           include-templates: true
+      - name: Reduzir texturas só na versão Web (PC continua em alta qualidade)
+        run: |
+          printf '\n[importer_defaults]\n\ntexture={\n"process/size_limit": 1024\n}\n' >> godot3d/project.godot
       - name: Importar recursos
         run: godot --headless --path godot3d --import || true
       - name: Exportar para Web
