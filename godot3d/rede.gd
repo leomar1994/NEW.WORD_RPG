@@ -7,19 +7,66 @@ var jogo = null
 var jogadores := {}      # id -> {nome, cls, x, y, nivel, pv, t}
 var modo := ""           # "", "host", "cliente"
 var t_envio := 0.0
+var servidor := false     # servidor dedicado (sem jogador local)
+var t_auto := 0.0
+var ja_falhou := false
+var buscando := false
 const PORTA := 7777
 
 func _ready() -> void:
 	multiplayer.peer_connected.connect(_entrou)
 	multiplayer.peer_disconnected.connect(_saiu)
-	multiplayer.connected_to_server.connect(func(): jogo._log("🌐 Conectado ao anfitrião.", "#7bed9f"))
+	multiplayer.connected_to_server.connect(func():
+		ja_falhou = false
+		jogo._log("🌐 Conectado ao mundo compartilhado.", "#7bed9f"))
 	multiplayer.connection_failed.connect(func():
 		modo = ""
-		jogo._log("🌐 Falha ao conectar. Confira o IP em user://ip.txt e se o anfitrião usou F10.", "#e74c3c"))
+		multiplayer.multiplayer_peer = null
+		if not ja_falhou:
+			ja_falhou = true
+			jogo._log("🌐 Servidor do mundo indisponível. Você joga no seu mundo e eu tento reconectar sozinho.", "#f39c12"))
 	multiplayer.server_disconnected.connect(func():
 		modo = ""
+		multiplayer.multiplayer_peer = null
 		jogadores.clear()
-		jogo._log("🌐 O anfitrião saiu.", "#e74c3c"))
+		jogo._log("🌐 Desconectado do servidor. Tentando reconectar...", "#e74c3c"))
+
+# Servidor dedicado: WebSocket (funciona também para o jogo no navegador; o TLS/wss vem do túnel).
+func servir(porta: int) -> void:
+	var p := WebSocketMultiplayerPeer.new()
+	p.inbound_buffer_size = 1 << 22
+	p.outbound_buffer_size = 1 << 22
+	var err := p.create_server(porta)
+	if err != OK:
+		print("[servidor] não consegui abrir a porta ", porta, " (erro ", err, ")")
+		return
+	multiplayer.multiplayer_peer = p
+	modo = "host"
+	servidor = true
+	print("[servidor] mundo compartilhado no ar na porta ", porta)
+
+# Cliente: conecta ao servidor do mundo (URL lida do Supabase)
+func conectar(url: String) -> void:
+	if modo != "":
+		return
+	var p := WebSocketMultiplayerPeer.new()
+	p.inbound_buffer_size = 1 << 22
+	p.outbound_buffer_size = 1 << 22
+	if p.create_client(url) != OK:
+		return
+	multiplayer.multiplayer_peer = p
+	modo = "cliente"
+
+func _auto_conectar() -> void:
+	if buscando or jogo.conta == null or not jogo.conta.logado():
+		return
+	buscando = true
+	var r: Dictionary = await jogo.conta._req(HTTPClient.METHOD_GET, "/rest/v1/reinos_servidor?select=url&id=eq.1")
+	buscando = false
+	if r.get("ok", false) and r["d"] is Array and (r["d"] as Array).size() > 0:
+		var u := str(r["d"][0].get("url", "")).strip_edges()
+		if u.begins_with("ws://") or u.begins_with("wss://"):
+			conectar(u)
 
 func hospedar() -> void:
 	if modo != "":
@@ -58,6 +105,11 @@ func _saiu(id: int) -> void:
 	jogo._log("🌐 Jogador %d saiu." % id, "#aaaaaa")
 
 func _process(dt: float) -> void:
+	if modo == "" and not servidor and jogo != null and jogo.online and jogo.tela == "jogo":
+		t_auto += dt
+		if t_auto > (2.0 if not ja_falhou else 30.0):
+			t_auto = 0.0
+			_auto_conectar()
 	if modo == "" or jogo == null or jogo.tela != "jogo":
 		return
 	t_envio += dt
@@ -65,13 +117,15 @@ func _process(dt: float) -> void:
 		t_envio = 0.0
 		if modo == "host" and multiplayer.get_peers().size() > 0:
 			_enviar_monstros()
+		if servidor:
+			return
 		var P: Dictionary = jogo.P
-		sincronizar.rpc(str(P["cls"]), float(P["x"]), float(P["y"]), int(P["nivel"]), int(P["pv"]), bool(P.get("mov", false)), bool(P.get("def", false)), float(P.get("atq_t", 0.0)), jogo.seguro())
+		sincronizar.rpc(str(jogo.conta.nome), str(P["cls"]), float(P["x"]), float(P["y"]), int(P["nivel"]), int(P["pv"]), bool(P.get("mov", false)), bool(P.get("def", false)), float(P.get("atq_t", 0.0)), jogo.seguro())
 
 @rpc("any_peer", "unreliable")
-func sincronizar(cls: String, x: float, y: float, nivel: int, pv: int, mov: bool, def_: bool, atq: float, seg: bool) -> void:
+func sincronizar(nome: String, cls: String, x: float, y: float, nivel: int, pv: int, mov: bool, def_: bool, atq: float, seg: bool) -> void:
 	var id := multiplayer.get_remote_sender_id()
-	jogadores[id] = {"cls": cls, "x": x, "y": y, "nivel": nivel, "pv": pv, "mov": mov, "def": def_, "atq": atq, "seg": seg}
+	jogadores[id] = {"nome": nome.left(16), "cls": cls.left(12), "x": x, "y": y, "nivel": nivel, "pv": pv, "mov": mov, "def": def_, "atq": atq, "seg": seg}
 
 # ---------- mundo compartilhado (o anfitrião manda) ----------
 func sincronizar_mundo() -> void:
@@ -91,7 +145,10 @@ func mundo_inicial(seed_: int, regs: Array, mons: Array, mis, feitas: int, nos: 
 	jogo.mis = mis
 	jogo.feitas = feitas
 	jogo._gerar_mapa()
-	jogo._log("🌐 Mundo do anfitrião carregado.", "#7bed9f")
+	if not jogo._livre(float(jogo.P["x"]), float(jogo.P["y"])):
+		jogo.P["x"] = Data.VX * Data.T + 16.0
+		jogo.P["y"] = (Data.VY + 1) * Data.T * 1.0
+	jogo._log("🌐 Você entrou no mundo compartilhado.", "#7bed9f")
 
 func _enviar_monstros() -> void:
 	var a := PackedFloat32Array()
@@ -149,7 +206,8 @@ func morreu(i: int) -> void:
 	var m: Dictionary = jogo.mons[i]
 	m["morto"] = Time.get_ticks_msec() + 30000
 	m["hp"] = 0
-	jogo._recompensa_morte(m)
+	if jogo.tela == "jogo" and Vector2(float(jogo.P["x"]) - float(m["x"]), float(jogo.P["y"]) - float(m["y"])).length() <= Data.T * 18.0:
+		jogo._recompensa_morte(m)
 
 # anfitrião -> cliente: o monstro i te atacou (a rolagem usa a sua CA)
 @rpc("authority", "reliable")

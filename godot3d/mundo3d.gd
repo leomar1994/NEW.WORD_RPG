@@ -578,7 +578,7 @@ func _remotos_atualizar() -> void:
 	if rd == null:
 		return
 	var js: Dictionary = rd.jogadores.duplicate()
-	if jogo.ao_vivo != null:
+	if jogo.ao_vivo != null and rd.modo != "cliente":
 		for oid in jogo.ao_vivo.outros:
 			js["o_" + str(oid)] = jogo.ao_vivo.outros[oid]
 	for id in js.keys():

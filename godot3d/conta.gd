@@ -30,8 +30,19 @@ func sair() -> void:
 	pid = ""
 	lista = []
 
+var _em_uso := false
+
 # Resultado: {"ok": bool, "code": int, "d": Variant, "erro": String}
-func _req(metodo: int, caminho: String, corpo = null, extra: Array = [], tentou_refresh := false) -> Dictionary:
+# Só uma requisição por vez (HTTPRequest único): as outras esperam a vez.
+func _req(metodo: int, caminho: String, corpo = null, extra: Array = []) -> Dictionary:
+	while _em_uso:
+		await get_tree().process_frame
+	_em_uso = true
+	var r: Dictionary = await _req_raw(metodo, caminho, corpo, extra, false)
+	_em_uso = false
+	return r
+
+func _req_raw(metodo: int, caminho: String, corpo = null, extra: Array = [], tentou_refresh := false) -> Dictionary:
 	var h := PackedStringArray(["apikey: " + CHAVE, "Content-Type: application/json"])
 	if token != "":
 		h.append("Authorization: Bearer " + token)
@@ -54,7 +65,7 @@ func _req(metodo: int, caminho: String, corpo = null, extra: Array = [], tentou_
 		d = JSON.parse_string(body)
 	if code == 401 and refresh != "" and not tentou_refresh and caminho.begins_with("/rest/"):
 		if await _renovar():
-			return await _req(metodo, caminho, corpo, extra, true)
+			return await _req_raw(metodo, caminho, corpo, extra, true)
 	if code >= 200 and code < 300:
 		return {"ok": true, "code": code, "d": d, "erro": ""}
 	return {"ok": false, "code": code, "d": d, "erro": _msg_erro(d, code)}
@@ -92,7 +103,7 @@ func _msg_erro(d, code: int) -> String:
 func _renovar() -> bool:
 	var velho := token
 	token = ""
-	var r := await _req(HTTPClient.METHOD_POST, "/auth/v1/token?grant_type=refresh_token", {"refresh_token": refresh}, [], true)
+	var r := await _req_raw(HTTPClient.METHOD_POST, "/auth/v1/token?grant_type=refresh_token", {"refresh_token": refresh}, [], true)
 	if r["ok"] and r["d"] is Dictionary and r["d"].has("access_token"):
 		token = str(r["d"]["access_token"])
 		refresh = str(r["d"].get("refresh_token", refresh))

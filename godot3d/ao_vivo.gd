@@ -85,6 +85,8 @@ func _process(dt: float) -> void:
 	t_env += dt
 	var P: Dictionary = jogo.P
 	var mov: bool = bool(P.get("mov", false)) or float(P.get("atq_t", 0.0)) > 0.0
+	if jogo.rede.modo == "cliente":
+		return
 	if t_env >= (0.25 if mov else 2.0):
 		t_env = 0.0
 		_env("pos", {"i": conta.pid, "n": conta.nome, "c": str(P["cls"]), "v": int(P["nivel"]), "x": snappedf(float(P["x"]), 0.1), "y": snappedf(float(P["y"]), 0.1), "pv": int(P["pv"]), "m": bool(P.get("mov", false)), "d": bool(P.get("def", false)), "a": float(P.get("atq_t", 0.0)), "s": jogo.seguro()})

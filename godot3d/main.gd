@@ -119,6 +119,9 @@ func _ready() -> void:
 	ao_vivo.set("conta", conta)
 	ao_vivo.name = "AoVivo"
 	add_child(ao_vivo)
+	if "--servidor" in OS.get_cmdline_user_args():
+		_iniciar_servidor(OS.get_cmdline_user_args())
+		return
 	conta_ui = Control.new()
 	conta_ui.set_script(load("res://conta_ui.gd"))
 	conta_ui.set("conta", conta)
@@ -161,6 +164,7 @@ func cor(h: String) -> Color:
 # ===================== MENU =====================
 var conta: Node
 var ao_vivo: Node
+var servidor := false
 var digitando := false
 var chat_le: LineEdit = null
 var conta_ui: Control
@@ -169,6 +173,25 @@ var menu_aviso := ""
 var menu_etapa := ""
 var menu_cls := ""
 var menu_fei: Array = []
+
+# Servidor dedicado: godot --headless --path . -- --servidor [--porta 7777]
+# Um herói fixo e invulnerável fica dentro da vila só para o mundo funcionar; os jogadores entram pela rede.
+func _iniciar_servidor(args: PackedStringArray) -> void:
+	servidor = true
+	var porta := 7777
+	for i in args.size():
+		if args[i] == "--porta" and i + 1 < args.size():
+			porta = int(args[i + 1])
+	arq_save = "user://reinos_servidor.dat"
+	if _tem_save():
+		_carregar()
+	else:
+		_novo_jogo("Guerreiro")
+	P["x"] = VX * T * 1.0
+	P["y"] = VY * T * 1.0
+	P["pv"] = 9999
+	P["pvmax"] = 9999
+	rede.servir(porta)
 
 func _conta_pronta(on: bool) -> void:
 	online = on
