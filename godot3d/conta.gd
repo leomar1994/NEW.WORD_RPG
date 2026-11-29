@@ -51,6 +51,7 @@ func _req_raw(metodo: int, caminho: String, corpo = null, extra: Array = [], ten
 	# um HTTPRequest novo por chamada (evita "ocupado" entre requisições seguidas)
 	var http := HTTPRequest.new()
 	http.timeout = 20.0
+	http.accept_gzip = false   # resposta compactada dava "falha de rede 8" (descompressão) em contas com resposta maior
 	add_child(http)
 	var er := http.request(URL + caminho, h, metodo, txt)
 	if er != OK:
