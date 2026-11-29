@@ -24,6 +24,7 @@ var dlg := ""                 # id do NPC com diálogo aberto
 var parado := true
 var tela := "menu"
 var mundo: Node3D
+var som: Node
 var noite_v := 0.0
 var hud: Label
 var logl: Label
@@ -52,6 +53,9 @@ var bau_pos := Vector2((VX + 2.2) * T, (VY + 1.6) * T)
 func _ready() -> void:
 	randomize()
 	fonte = ThemeDB.fallback_font
+	som = Node.new()
+	som.set_script(load("res://som.gd"))
+	add_child(som)
 	mundo = Node3D.new()
 	mundo.set_script(load("res://mundo3d.gd"))
 	mundo.set("jogo", self)
@@ -329,6 +333,7 @@ func _concluir_missao() -> void:
 	_log("📜 Nova missão da Guilda: " + String(mis["titulo"]), "#f1c40f")
 
 func _subir_nivel() -> void:
+	som.tocar("nivel")
 	while int(P["nivel"]) < 10 and int(P["xp"]) >= int(Data.XPN[int(P["nivel"])]):
 		P["nivel"] += 1
 		var c: Dictionary = Data.CLASSES[P["cls"]]
@@ -373,6 +378,7 @@ func _atacar(m: Dictionary, esp := "") -> void:
 	P["atq_t"] = 0.4
 	m["aggro"] = true
 	if not ok:
+		som.tocar("errou", -4.0)
 		_flutuar(Vector2(m["x"], m["y"] - 20), "Errou (%d vs CA %d)" % [tot, M["ca"]], "#aaaaaa")
 		_log("🎲 %d+%d=%d vs CA %d — erro" % [dado, bonus, tot, M["ca"]], "#999999")
 		return
@@ -397,6 +403,8 @@ func _sangue(pos: Vector2, n: int, c: Color) -> void:
 		parts.append({"p": pos, "v": Vector2(cos(a), sin(a) - 0.6) * randf_range(30.0, 90.0), "life": randf_range(0.3, 0.7), "c": c})
 
 func _ferir(m: Dictionary, dm: int, crit := false) -> void:
+	som.tocar("golpe", -6.0)
+	som.tocar("acerto", 0.0 if not crit else 3.0)
 	m["hp"] -= dm
 	m["flash"] = 0.12
 	_sangue(Vector2(m["x"], m["y"]), 8 if crit else 4, Color(0.55, 0.03, 0.03))
@@ -408,6 +416,8 @@ func _ferir(m: Dictionary, dm: int, crit := false) -> void:
 		var o := randi_range(int(M["ouro"][0]), int(M["ouro"][1]))
 		P["xp"] += int(M["xp"])
 		P["ouro"] += o
+		som.tocar("monstro", -2.0)
+		som.tocar("moeda", -4.0)
 		_log("☠ %s derrotado: +%d XP, +%d ouro" % [M["n"], M["xp"], o], "#7bed9f")
 		var sorte := randf()
 		var drop := ""
@@ -750,6 +760,7 @@ func _pocao(chave: String) -> void:
 	P["inv"][chave] -= 1
 	if chave == "energia":
 		P["slots"] = _slots_max()
+		som.tocar("pocao")
 		_log("🧪 Espaços de magia restaurados.", "#74b9ff")
 		return
 	var h: int = Data.dados(2, 4) + 2
@@ -757,6 +768,7 @@ func _pocao(chave: String) -> void:
 		h = Data.dados(4, 4) + 4
 	elif chave == "carne_assada":
 		h = Data.dados(2, 6) + 2
+	som.tocar("pocao")
 	P["pv"] = min(int(P["pvmax"]), int(P["pv"]) + h)
 	_flutuar(Vector2(P["x"], P["y"] - 20), "+%d" % h, "#2ecc71")
 	_log("🧪 %s: +%d PV" % [Data.OBJ[chave]["n"], h], "#2ecc71")
@@ -768,6 +780,10 @@ func _monstro_ataca(m: Dictionary) -> void:
 	var tot: int = dado + int(M["atq"])
 	var bloq: bool = P.get("def", false)
 	if not (dado == 20 or (dado != 1 and tot >= _ca() + (4 if bloq else 0))):
+		if bloq:
+			som.tocar("bloqueio")
+		else:
+			som.tocar("errou", -6.0)
 		_flutuar(Vector2(P["x"], P["y"] - 20), "🛡 Bloqueou!" if bloq else "Esquivou!", "#74b9ff")
 		return
 	var dm: int = Data.dados(int(M["dano"][0]), int(M["dano"][1])) + int(M["dano"][2])
@@ -776,6 +792,7 @@ func _monstro_ataca(m: Dictionary) -> void:
 	if bloq:
 		dm = maxi(1, dm / 2)
 	P["pv"] -= dm
+	som.tocar("dano")
 	shake = 0.25
 	P["dano_t"] = 0.3
 	_sangue(Vector2(P["x"], P["y"]), 6, Color(0.6, 0.02, 0.02))
@@ -789,6 +806,7 @@ func _monstro_ataca(m: Dictionary) -> void:
 		P["y"] = (VY + 1) * T * 1.0
 		for mo in mons:
 			mo["aggro"] = false
+		som.tocar("morte")
 		_log("☠ Você caiu! Perdeu %d ouro e acordou na fogueira." % perda, "#e74c3c")
 
 # ===================== NPCs =====================
@@ -1035,6 +1053,7 @@ func _process(dt: float) -> void:
 	if tela != "jogo":
 		queue_redraw()
 		return
+	som.fogo_dist(Vector2(float(P["x"]) / Data.T - VX, float(P["y"]) / Data.T - VY).length())
 	var ch := _chao(get_viewport().get_mouse_position())
 	if ch != Vector2.INF:
 		mira = ch
