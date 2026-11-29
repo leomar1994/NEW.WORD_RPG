@@ -103,22 +103,41 @@ const OBJ := {
 	"madeira": {"n": "Madeira", "t": "material", "p": 1.5},
 	"osso": {"n": "Osso", "t": "material", "p": 0.3},
 	"carne": {"n": "Carne Crua", "t": "material", "p": 0.6},
-	"espada_ferro": {"n": "Espada de Ferro", "t": "arma", "p": 4.0, "dano": 2},
-	"adaga_aco": {"n": "Adaga de Aço", "t": "arma", "p": 1.2, "dano": 2},
-	"maca_ferro": {"n": "Maça de Ferro", "t": "arma", "p": 5.0, "dano": 2},
-	"cajado_runico": {"n": "Cajado Rúnico", "t": "arma", "p": 2.5, "dano": 2},
-	"gibao_couro": {"n": "Gibão de Couro", "t": "armadura", "p": 3.0, "ca": 1},
-	"cota_malha": {"n": "Cota de Malha", "t": "armadura", "p": 8.0, "ca": 2},
-	"armadura_placas": {"n": "Armadura de Placas", "t": "armadura", "p": 14.0, "ca": 3},
+	"espada_ferro": {"n": "Espada de Ferro", "t": "arma", "tipo": "lamina", "rar": 0, "p": 4.0, "dano": 2},
+	"adaga_aco": {"n": "Adaga de Aço", "t": "arma", "tipo": "lamina", "rar": 0, "p": 1.2, "dano": 2},
+	"maca_ferro": {"n": "Maça de Ferro", "t": "arma", "tipo": "lamina", "rar": 0, "p": 5.0, "dano": 2},
+	"cajado_runico": {"n": "Cajado Rúnico", "t": "arma", "tipo": "cajado", "rar": 0, "p": 2.5, "dano": 2},
+	"gibao_couro": {"n": "Gibão de Couro", "t": "armadura", "rar": 0, "p": 3.0, "ca": 1},
+	"cota_malha": {"n": "Cota de Malha", "t": "armadura", "rar": 0, "p": 8.0, "ca": 2},
+	"armadura_placas": {"n": "Armadura de Placas", "t": "armadura", "rar": 0, "p": 14.0, "ca": 3},
 	"machado_simples": {"n": "Machado Simples", "t": "ferramenta", "p": 2.0, "ferr": "machado", "mult": 0.75, "bonus": 0},
 	"machado_ferro": {"n": "Machado de Ferro", "t": "ferramenta", "p": 3.0, "ferr": "machado", "mult": 0.5, "bonus": 1},
 	"picareta_simples": {"n": "Picareta Simples", "t": "ferramenta", "p": 2.0, "ferr": "picareta", "mult": 0.75, "bonus": 0},
 	"picareta_ferro": {"n": "Picareta de Ferro", "t": "ferramenta", "p": 3.0, "ferr": "picareta", "mult": 0.5, "bonus": 1},
 	"gema_solar": {"n": "Gema Solar", "t": "material", "p": 0.2},
-	"lamina_solar": {"n": "Lâmina Solar", "t": "arma", "p": 3.5, "dano": 3},
-	"cajado_solar": {"n": "Cajado Solar", "t": "arma", "p": 2.5, "dano": 3},
-	"manto_nomade": {"n": "Manto do Nômade", "t": "armadura", "p": 2.0, "ca": 2},
+	"lamina_solar": {"n": "Lâmina Solar", "t": "arma", "tipo": "lamina", "rar": 2, "p": 3.5, "dano": 3, "skill": "raio_solar"},
+	"cajado_solar": {"n": "Cajado Solar", "t": "arma", "tipo": "cajado", "rar": 2, "p": 2.5, "dano": 3, "slots": 1},
+	"manto_nomade": {"n": "Manto do Nômade", "t": "armadura", "rar": 1, "p": 2.0, "ca": 2},
 	"acampamento": {"n": "Kit de Acampamento", "t": "consumo", "p": 2.0, "d": "Monta um acampamento seguro por 4 min (fora da vila)"},
+	"espada_vento": {"n": "Espada do Vento", "t": "arma", "tipo": "lamina", "rar": 1, "p": 3.5, "dano": 3, "skill": "investida"},
+	"machado_guerra": {"n": "Machado de Guerra", "t": "arma", "tipo": "lamina", "rar": 1, "p": 6.0, "dano": 3, "skill": "giro"},
+	"adaga_viper": {"n": "Adaga da Víbora", "t": "arma", "tipo": "lamina", "rar": 2, "p": 1.0, "dano": 3, "skill": "lamina_veneno"},
+	"adaga_sombra": {"n": "Adaga das Sombras", "t": "arma", "tipo": "lamina", "rar": 2, "p": 1.0, "dano": 3, "skill": "passo_sombrio"},
+	"espada_sangue": {"n": "Lâmina Sanguinária", "t": "arma", "tipo": "lamina", "rar": 3, "p": 4.0, "dano": 4, "skill": "sangria"},
+	"montante_furia": {"n": "Montante da Fúria", "t": "arma", "tipo": "lamina", "rar": 3, "p": 8.0, "dano": 5, "skill": "surto", "dupla": true},
+	"martelo_aurora": {"n": "Martelo da Aurora", "t": "arma", "tipo": "lamina", "rar": 3, "p": 7.0, "dano": 5, "skill": "terremoto"},
+	"ceifadora_lua": {"n": "Ceifadora da Lua", "t": "arma", "tipo": "lamina", "rar": 4, "p": 5.0, "dano": 7, "skill": "lua", "dupla": true},
+	"cajado_gelo": {"n": "Cajado Gélido", "t": "arma", "tipo": "cajado", "rar": 1, "p": 2.5, "dano": 3},
+	"cajado_tempestade": {"n": "Cajado da Tempestade", "t": "arma", "tipo": "cajado", "rar": 3, "p": 3.0, "dano": 5, "slots": 2},
+	"cajado_arquimago": {"n": "Cajado do Arquimago", "t": "arma", "tipo": "cajado", "rar": 4, "p": 3.0, "dano": 7, "slots": 3},
+	"manto_sombrio": {"n": "Manto Sombrio", "t": "armadura", "rar": 2, "p": 2.0, "ca": 2, "skill": "esquiva"},
+	"cota_vital": {"n": "Cota Vital", "t": "armadura", "rar": 2, "p": 8.0, "ca": 3, "skill": "segundo_folego"},
+	"armadura_dragao": {"n": "Armadura do Dragão", "t": "armadura", "rar": 4, "p": 12.0, "ca": 6, "skill": "bastiao"},
+	"gri_misseis": {"n": "Grimório: Mísseis Mágicos", "t": "grimorio", "rar": 1, "p": 0.5, "magia": "misseis"},
+	"gri_escudo_arcano": {"n": "Grimório: Escudo Arcano", "t": "grimorio", "rar": 1, "p": 0.5, "magia": "escudo_arcano"},
+	"gri_relampago": {"n": "Grimório: Raio Relâmpago", "t": "grimorio", "rar": 2, "p": 0.5, "magia": "relampago"},
+	"gri_nova_gelo": {"n": "Grimório: Nova de Gelo", "t": "grimorio", "rar": 3, "p": 0.5, "magia": "nova_gelo"},
+	"gri_meteoro": {"n": "Grimório: Meteoro", "t": "grimorio", "rar": 4, "p": 0.5, "magia": "meteoro"},
 	"mochila_pequena": {"n": "Mochila Pequena", "t": "mochila", "p": 1.0, "cap": 10, "red": 0.10},
 	"mochila_media": {"n": "Mochila Média", "t": "mochila", "p": 2.0, "cap": 20, "red": 0.20},
 	"mochila_grande": {"n": "Mochila Grande", "t": "mochila", "p": 3.0, "cap": 35, "red": 0.30},
@@ -176,18 +195,29 @@ const T_CAMP := 240.0
 # ===== habilidades de classe (ganhas por nível; vão para a barra 1-9/0) =====
 # slots = espaços de magia gastos, cd = recarga (s), passiva = sempre ativa
 const HAB := {
-	"surto": {"n": "Surto de Ação", "cls": "Guerreiro", "nv": 2, "slots": 0, "cd": 30.0, "ic": "⚡", "d": "6 s atacando 3x mais rápido."},
-	"segundo_folego": {"n": "Segundo Fôlego", "cls": "Guerreiro", "nv": 3, "slots": 0, "cd": 40.0, "ic": "💨", "d": "Cura 1d10 + nível."},
-	"ataque_extra": {"n": "Ataque Extra", "cls": "Guerreiro", "nv": 5, "slots": 0, "cd": 0.0, "ic": "⚔", "passiva": true, "d": "Passiva: o ataque básico acerta duas vezes."},
-	"misseis": {"n": "Mísseis Mágicos", "cls": "Mago", "nv": 2, "slots": 1, "cd": 1.5, "ic": "✨", "d": "3 dardos que sempre acertam (1d4+1 cada)."},
-	"escudo_arcano": {"n": "Escudo Arcano", "cls": "Mago", "nv": 3, "slots": 1, "cd": 12.0, "ic": "🛡", "d": "+5 de CA por 8 s."},
-	"relampago": {"n": "Raio Relâmpago", "cls": "Mago", "nv": 5, "slots": 2, "cd": 6.0, "ic": "🌩", "d": "3d8 em linha (7 tiles) à frente."},
-	"esquiva": {"n": "Esquiva Astuta", "cls": "Ladino", "nv": 2, "slots": 0, "cd": 20.0, "ic": "🌀", "d": "5 s: ataques contra você rolam 2x (pior resultado)."},
-	"passo_sombrio": {"n": "Passo Sombrio", "cls": "Ladino", "nv": 3, "slots": 0, "cd": 10.0, "ic": "👣", "d": "Salta 5 tiles à frente; o próximo golpe é furtivo."},
-	"lamina_veneno": {"n": "Lâmina Envenenada", "cls": "Ladino", "nv": 5, "slots": 0, "cd": 25.0, "ic": "☠", "d": "Os próximos 5 golpes causam +1d6."},
-	"chama_sagrada": {"n": "Chama Sagrada", "cls": "Clérigo", "nv": 2, "slots": 0, "cd": 1.5, "ic": "🔥", "d": "Truque: 1d8 radiante, sem teste de CA (alcance 7)."},
-	"bencao": {"n": "Bênção", "cls": "Clérigo", "nv": 3, "slots": 1, "cd": 20.0, "ic": "🙏", "d": "15 s: +1d4 nas jogadas de ataque."},
-	"luz_sagrada": {"n": "Luz Sagrada", "cls": "Clérigo", "nv": 5, "slots": 2, "cd": 8.0, "ic": "☀", "d": "2d8 radiante a quem está a 3 tiles; cura 1d6."},
+	# --- skills vindas de armas/equipamentos (Guerreiro e Ladino) ---
+	"surto": {"n": "Surto de Ação", "cls": "arma", "nv": 1, "slots": 0, "cd": 30.0, "d": "6 s atacando 3x mais rápido."},
+	"segundo_folego": {"n": "Segundo Fôlego", "cls": "arma", "nv": 1, "slots": 0, "cd": 40.0, "d": "Cura 1d10 + nível."},
+	"esquiva": {"n": "Esquiva Astuta", "cls": "arma", "nv": 1, "slots": 0, "cd": 20.0, "d": "5 s: ataques contra você rolam 2x (pior resultado)."},
+	"passo_sombrio": {"n": "Passo Sombrio", "cls": "arma", "nv": 1, "slots": 0, "cd": 10.0, "d": "Salta 5 tiles à frente; o próximo golpe é furtivo."},
+	"lamina_veneno": {"n": "Lâmina Envenenada", "cls": "arma", "nv": 1, "slots": 0, "cd": 25.0, "d": "Os próximos 5 golpes causam +1d6."},
+	"investida": {"n": "Investida do Vento", "cls": "arma", "nv": 1, "slots": 0, "cd": 9.0, "d": "Avança 4 tiles e fere quem estiver no fim (2d8)."},
+	"giro": {"n": "Golpe Giratório", "cls": "arma", "nv": 1, "slots": 0, "cd": 8.0, "d": "2d6 + FOR em todos a 2 tiles."},
+	"sangria": {"n": "Sede de Sangue", "cls": "arma", "nv": 1, "slots": 0, "cd": 30.0, "d": "8 s: cura metade do dano que causar."},
+	"terremoto": {"n": "Terremoto", "cls": "arma", "nv": 1, "slots": 0, "cd": 20.0, "d": "4d8 a 3 tiles e atordoa por 2,5 s."},
+	"lua": {"n": "Tempestade Lunar", "cls": "arma", "nv": 1, "slots": 0, "cd": 30.0, "d": "6d6 a 3,5 tiles e cura 1d10."},
+	"raio_solar": {"n": "Raio Solar", "cls": "arma", "nv": 1, "slots": 0, "cd": 10.0, "d": "4d8 radiante em linha (7 tiles)."},
+	"bastiao": {"n": "Bastião do Dragão", "cls": "arma", "nv": 1, "slots": 0, "cd": 25.0, "d": "10 s: +5 de CA."},
+	# --- magias do Mago (precisam do grimório correspondente) ---
+	"misseis": {"n": "Mísseis Mágicos", "cls": "Mago", "gri": true, "nv": 2, "slots": 1, "cd": 1.5, "d": "3 dardos que sempre acertam (1d4+1 cada)."},
+	"escudo_arcano": {"n": "Escudo Arcano", "cls": "Mago", "gri": true, "nv": 3, "slots": 1, "cd": 12.0, "d": "+5 de CA por 8 s."},
+	"relampago": {"n": "Raio Relâmpago", "cls": "Mago", "gri": true, "nv": 5, "slots": 2, "cd": 6.0, "d": "3d8 em linha (7 tiles) à frente."},
+	"nova_gelo": {"n": "Nova de Gelo", "cls": "Mago", "gri": true, "nv": 7, "slots": 3, "cd": 12.0, "d": "4d6 a 3 tiles e congela por 2 s."},
+	"meteoro": {"n": "Meteoro", "cls": "Mago", "gri": true, "nv": 9, "slots": 4, "cd": 20.0, "d": "8d6 em área (3 tiles) 6 tiles à frente."},
+	# --- magias do Clérigo (vêm com o nível; exigem arma equipada) ---
+	"chama_sagrada": {"n": "Chama Sagrada", "cls": "Clérigo", "nv": 2, "slots": 0, "cd": 1.5, "d": "Truque: 1d8 radiante + dano da arma (alcance 7)."},
+	"bencao": {"n": "Bênção", "cls": "Clérigo", "nv": 3, "slots": 1, "cd": 20.0, "d": "15 s: +1d4 nas jogadas de ataque."},
+	"luz_sagrada": {"n": "Luz Sagrada", "cls": "Clérigo", "nv": 5, "slots": 2, "cd": 8.0, "d": "2d8 + arma a 3 tiles; cura 1d6."},
 }
 
 # ===== perícias do D&D: d20 + modificador do atributo (+ proficiência) =====
@@ -207,3 +237,26 @@ const CLASSE_PER := {
 	"Ladino": ["furtividade", "acrobacia", "percepcao", "intimidacao"],
 	"Clérigo": ["medicina", "percepcao", "intimidacao"],
 }
+
+# ===== atributos estilo Elden Ring (chave interna -> nome) =====
+const ATR_ORDEM := ["con", "men", "res", "for", "des", "int", "sab", "car"]
+const ATR_NOME := {"con": "Vigor", "men": "Mente", "res": "Resistência", "for": "Força", "des": "Destreza", "int": "Inteligência", "sab": "Fé", "car": "Arcano"}
+const ATR_DESC := {
+	"con": "+PV máximos a cada ponto (e CON do D&D)",
+	"men": "+espaços de magia (1 a cada 2 pontos acima de 10)",
+	"res": "+capacidade de carga (+1,5 kg por ponto acima de 10)",
+	"for": "Dano e acerto corpo a corpo, Atletismo, carga",
+	"des": "Acerto de Ladino/Mago, Acrobacia, Furtividade",
+	"int": "Magias do Mago, Arcanismo",
+	"sab": "Magias do Clérigo, cura, Percepção, Medicina",
+	"car": "Intimidação e poder arcano",
+}
+const CLASSE_EXTRA := {
+	"Guerreiro": {"men": 9, "res": 14},
+	"Mago": {"men": 15, "res": 9},
+	"Ladino": {"men": 10, "res": 12},
+	"Clérigo": {"men": 13, "res": 11},
+}
+
+const RAR_NOME := ["Comum", "Incomum", "Raro", "Épico", "Lendário"]
+const RAR_COR := ["#cfcfcf", "#6fe08a", "#4aa8ff", "#b062ff", "#ff9a2a"]

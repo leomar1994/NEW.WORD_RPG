@@ -191,7 +191,17 @@ func _draw() -> void:
 		var tecla := str((i + 1) % 10)
 		var e: String = barra[i]
 		if e == "hab":
-			_slot(r, tecla, "✦", float(P["cdF"]), float(c["cd"]), true)
+			var sk_a: String = jogo._skill_equip("arma")
+			if sk_a != "":
+				_slot(r, tecla, "", float(P["cds"].get(sk_a, 0.0)), float(Data.HAB[sk_a]["cd"]), true)
+				draw_string(f, Vector2(r.position.x, r.position.y + 31), String(Data.HAB[sk_a]["n"]).substr(0, 2).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 16, Color(Data.RAR_COR[int(Data.OBJ[P["eq"]["arma"]].get("rar", 0))]))
+			else:
+				_slot(r, tecla, "✦", float(P["cdF"]), float(c["cd"]), true)
+		elif e == "sk:corpo":
+			var sk_c: String = jogo._skill_equip("corpo")
+			_slot(r, tecla, "", float(P["cds"].get(sk_c, 0.0)) if sk_c != "" else 0.0, float(Data.HAB[sk_c]["cd"]) if sk_c != "" else 1.0, sk_c != "")
+			if sk_c != "":
+				draw_string(f, Vector2(r.position.x, r.position.y + 31), String(Data.HAB[sk_c]["n"]).substr(0, 2).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 16, Color(Data.RAR_COR[int(Data.OBJ[P["eq"]["corpo"]].get("rar", 0))]))
 		elif e.begins_with("hab:"):
 			var HB: Dictionary = Data.HAB.get(e.substr(4), {})
 			var cdm := float(HB.get("cd", 1.0))
@@ -277,6 +287,8 @@ func _bolsa() -> void:
 		dica = "Clique em um item equipado para guardá-lo na bolsa"
 	elif jogo.aba == 2:
 		dica = "Criar exige estar na vila ou num acampamento"
+	elif jogo.aba == 5:
+		dica = "Clique em um atributo para gastar 1 ponto (você ganha 1 por nível)"
 	elif jogo.aba == 4:
 		dica = "Passe o mouse numa habilidade e aperte 1–9/0 para pôr no atalho"
 	else:
@@ -302,7 +314,7 @@ func _bolsa() -> void:
 			var tem_ic: bool = l.has("id") and str(l["id"]) != ""
 			if tem_ic:
 				_icone(str(l["id"]), Rect2(lr.position + Vector2(4, 3), Vector2(lr.size.y - 6, lr.size.y - 6)))
-			draw_string(f, Vector2(lr.position.x + 10 + (lr.size.y if tem_ic else 0.0), lr.position.y + 16), l["t"], HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 70, 14, Color("#e8d9a8") if ok else Color("#6a6a6a"))
+			draw_string(f, Vector2(lr.position.x + 10 + (lr.size.y if tem_ic else 0.0), lr.position.y + 16), l["t"], HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 70, 14, (Color(str(l["cor"])) if str(l.get("cor", "")) != "" else Color("#e8d9a8")) if ok else Color("#6a6a6a"))
 			draw_string(f, Vector2(lr.position.x + 10 + (lr.size.y if tem_ic else 0.0), lr.position.y + 31), l["s"], HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 20, 11, Color("#9a8a68") if ok else Color("#5a5a5a"))
 			draw_string(f, Vector2(lr.position.x, lr.position.y + 20), l["r"], HORIZONTAL_ALIGNMENT_RIGHT, lr.size.x - 10, 15, Color("#f1e6c0") if ok else Color("#6a6a6a"))
 		if ls.size() > vis:

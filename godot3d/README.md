@@ -35,3 +35,10 @@ A versão web está em `index.html` na raiz. Em Settings > Pages escolha "Deploy
 ## Skills (D&D 5e)
 - **Habilidades de classe por nível** (aba *Skills* da bolsa): Guerreiro (Surto de Ação, Segundo Fôlego, Ataque Extra), Mago (Mísseis Mágicos, Escudo Arcano, Raio Relâmpago), Ladino (Esquiva Astuta, Passo Sombrio, Lâmina Envenenada), Clérigo (Chama Sagrada, Bênção, Luz Sagrada). Entram sozinhas na barra 1–0 ao subir de nível; para reposicionar, passe o mouse na habilidade com a bolsa aberta e aperte 1–9/0. Usam espaços de magia e recarga.
 - **Perícias** (d20 + atributo + proficiência da classe): Atletismo/Sobrevivência/Percepção (+1 na coleta), Acrobacia (reduz dano à metade), Furtividade e Intimidação (monstros não notam ou hesitam), Medicina/Arcanismo (poções criadas podem render +1).
+
+## Atributos, raridade e skills por classe
+- **Ficha** (bolsa > Ficha): 8 atributos (Vigor, Mente, Resistência, Força, Destreza, Inteligência, Fé, Arcano), 1 ponto por nível. Vigor = PV, Mente = espaços de magia, Resistência = carga.
+- **Guerreiro/Ladino**: sem magia; as skills vêm da arma e do equipamento que dropam (quanto mais raro, mais forte e único).
+- **Clérigo**: magias vêm com o nível, mas exige arma equipada e o dano da arma soma ao da magia.
+- **Mago**: só cajados; magias vêm de grimórios dropados (usa a magia do tier que tem grimório).
+- Raridades: Comum, Incomum, Raro, Épico, Lendário.
