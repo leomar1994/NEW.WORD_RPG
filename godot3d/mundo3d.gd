@@ -743,16 +743,20 @@ func _armar_mixamo(envo: Node3D) -> void:
 		var bb := BoneAttachment3D.new()
 		bb.bone_name = sk.get_bone_name(be)
 		sk.add_child(bb)
+		# o nó do escudo segue a posição do antebraço, mas a orientação fica presa à do herói (disco sempre em pé)
+		var escudo := Node3D.new()
+		bb.add_child(escudo)
 		var disco := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
-		cm.top_radius = 0.27 * u
-		cm.bottom_radius = 0.27 * u
-		cm.height = 0.05 * u
+		cm.top_radius = 0.28
+		cm.bottom_radius = 0.28
+		cm.height = 0.05
 		disco.mesh = cm
 		disco.material_override = escudo_m
-		disco.rotation = Vector3(0, 0, PI / 2.0)
-		disco.position = Vector3(0.12, 0.15, 0) * u
-		bb.add_child(disco)
+		disco.rotation = Vector3(PI / 2.0, 0, 0)
+		disco.position = Vector3(0, 0.08, 0.2)
+		escudo.add_child(disco)
+		envo.set_meta("escudo", escudo)
 
 func _osso(sk: Skeleton3D, suf: String) -> int:
 	for i in sk.get_bone_count():
@@ -1181,6 +1185,9 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 		var def: bool = P.get("def", false)
 		_anim_glb(heroi, "atacar" if atq > 0.0 else ("defender" if def else ("andar" if mov else "idle")), an, 1.0 - atq / 0.4, mov)
 		if heroi.has_meta("ap"):
+			var esc: Node3D = heroi.get_meta("escudo", null)
+			if esc != null and esc.is_inside_tree():
+				esc.global_transform = Transform3D(heroi.global_transform.basis.orthonormalized(), esc.global_position)
 			heroi.position.y = 0.0
 			heroi.rotation.x = 0.0
 			heroi.rotation.z = 0.0
