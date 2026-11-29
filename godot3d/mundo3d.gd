@@ -34,6 +34,9 @@ var chave_mapa := ""
 
 # ------------------------------------------------------------ preparação
 func _ready() -> void:
+	if OS.has_feature("web"):
+		get_viewport().scaling_3d_scale = 0.75
+		Engine.max_fps = 60
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.03, 0.025, 0.06)
@@ -72,7 +75,7 @@ func _ready() -> void:
 	add_child(we)
 	sol = DirectionalLight3D.new()
 	sol.rotation_degrees = Vector3(-58, -35, 0)
-	sol.shadow_enabled = true
+	sol.shadow_enabled = not OS.has_feature("web")
 	sol.directional_shadow_max_distance = 45.0
 	sol.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sol.shadow_blur = 1.0
