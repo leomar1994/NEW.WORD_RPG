@@ -127,7 +127,7 @@ func cor(h: String) -> Color:
 func _mostrar_menu() -> void:
 	tela = "menu"
 	parado = true
-	dlgl.text = "⚔  REINOS DE PIXEL  (Godot)\nRPG de ação com regras de D&D 5e. Cada missão cumprida abre novas terras.\n\nEscolha a classe:\n  1) Guerreiro   2) Mago   3) Ladino   4) Clérigo"
+	dlgl.text = "⚔  REINOS DE PIXEL  (Godot)\nRPG de ação com regras de D&D 5e. Cada missão cumprida abre novas terras.\n\nEscolha a classe:\n  1) Guerreiro   2) Mago   3) Ladino   4) Clérigo" + ("\n\n  5) Continuar jogo salvo (%s nv %d)" % [_info_save()[0], _info_save()[1]] if _tem_save() else "")
 
 func _novo_jogo(cls: String) -> void:
 	var tn := Time.get_ticks_msec()
@@ -152,6 +152,72 @@ func _novo_jogo(cls: String) -> void:
 	dlgl.text = ""
 	print("[tempo] novo jogo (gerar mapa e monstros): ", Time.get_ticks_msec() - tn, " ms")
 	_log("Bem-vindo! A Guilda (porta de baixo da vila) tem uma missão. Cada missão cumprida abre novas terras.", "#f1c40f")
+
+# ===================== SALVAR / CARREGAR =====================
+const ARQ_SAVE := "user://reinos_save.dat"
+var t_autosave := 0.0
+
+func _tem_save() -> bool:
+	return FileAccess.file_exists(ARQ_SAVE)
+
+func _info_save() -> Array:
+	var f := FileAccess.open(ARQ_SAVE, FileAccess.READ)
+	if f == null:
+		return ["", 0]
+	var d = f.get_var()
+	if d is Dictionary and d.has("P"):
+		return [str(d["P"]["cls"]), int(d["P"]["nivel"])]
+	return ["", 0]
+
+func _salvar(aviso := false) -> void:
+	if tela != "jogo" or P.is_empty():
+		return
+	var d := {"v": 1, "wseed": wseed, "regs": regs, "feitas": feitas, "mis": mis, "bau": bau, "P": P.duplicate(true)}
+	var f := FileAccess.open(ARQ_SAVE, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_var(d)
+	f.close()
+	if aviso:
+		_log("💾 Jogo salvo.", "#7bed9f")
+
+func _carregar() -> void:
+	var f := FileAccess.open(ARQ_SAVE, FileAccess.READ)
+	if f == null:
+		return
+	var d = f.get_var()
+	f.close()
+	if not (d is Dictionary) or not d.has("P"):
+		return
+	wseed = int(d["wseed"])
+	regs = d["regs"]
+	feitas = int(d["feitas"])
+	mis = d["mis"]
+	bau = d["bau"]
+	P = d["P"]
+	P["cdA"] = 0.0
+	P["cdF"] = 0.0
+	P["atq_t"] = 0.0
+	P["dano_t"] = 0.0
+	P["def"] = false
+	if int(P["pv"]) <= 0:
+		P["pv"] = int(P["pvmax"])
+	aba = 0
+	bscroll = 0
+	_gerar_mapa()
+	_povoar_inicial()
+	for r in regs:
+		_povoar_regiao(r)
+	if mis != null:
+		_spawn_missao(mis)
+	tela = "jogo"
+	parado = false
+	dlgl.text = ""
+	_log("💾 Jogo carregado. Bem-vindo de volta!", "#7bed9f")
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_salvar()
 
 # ===================== MUNDO =====================
 func _gerar_mapa() -> void:
@@ -992,6 +1058,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 		var cl := {KEY_1: "Guerreiro", KEY_2: "Mago", KEY_3: "Ladino", KEY_4: "Clérigo"}
 		if cl.has(k):
 			_novo_jogo(cl[k])
+		elif k == KEY_5 and _tem_save():
+			_carregar()
 		return
 	if dlg != "":
 		_dialogo_tecla(k)
@@ -1042,6 +1110,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 				_log("Mouse solto da janela (Esc de novo para prender)." if mouse_livre else "Mouse preso na janela.", "#f1c40f")
 		KEY_MINUS, KEY_KP_SUBTRACT: zoom = clampf(zoom + 1.5, 6.0, 26.0)
 		KEY_EQUAL, KEY_KP_ADD: zoom = clampf(zoom - 1.5, 6.0, 26.0)
+		KEY_F9: _salvar(true)
 		KEY_K: mundo.call("alternar_vitrine")
 		KEY_M: minimapa.set("grande", not minimapa.get("grande"))
 
@@ -1053,6 +1122,10 @@ func _process(dt: float) -> void:
 	if tela != "jogo":
 		queue_redraw()
 		return
+	t_autosave += dt
+	if t_autosave > 30.0:
+		t_autosave = 0.0
+		_salvar()
 	som.fogo_dist(Vector2(float(P["x"]) / Data.T - VX, float(P["y"]) / Data.T - VY).length())
 	var ch := _chao(get_viewport().get_mouse_position())
 	if ch != Vector2.INF:
