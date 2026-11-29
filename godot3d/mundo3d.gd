@@ -609,7 +609,8 @@ func _modelo_glb(caminho: String, altura: float) -> Node3D:
 					ap.add_animation_library("", lib)
 				lib.add_animation(tipo, anim)
 		tmp.queue_free()
-	if caminho.contains("heroi_"):
+	if caminho.ends_with(".fbx"):
+		envo.set_meta("mx", true)
 		var ap_fbx := _anim_fbx(inst)
 		if ap_fbx != null:
 			ap = ap_fbx
@@ -631,6 +632,37 @@ func _modelo_glb(caminho: String, altura: float) -> Node3D:
 	return envo
 
 # Animações do Mixamo (res://modelos/anim/<nome>.fbx) aplicadas ao esqueleto do herói (só rotações dos ossos).
+var _anim_fonte := {}
+
+# Carrega (uma única vez) cada animação do Mixamo e as rotações de repouso do esqueleto dela.
+func _anim_fonte_de(tipo: String) -> Dictionary:
+	if _anim_fonte.has(tipo):
+		return _anim_fonte[tipo]
+	var res := {}
+	var cam := "res://modelos/anim/%s.fbx" % tipo
+	if ResourceLoader.exists(cam):
+		var ps = load(cam)
+		if ps is PackedScene:
+			var tmp := (ps as PackedScene).instantiate()
+			var aps := tmp.find_children("*", "AnimationPlayer", true, false)
+			var sks2 := tmp.find_children("*", "Skeleton3D", true, false)
+			if aps.size() > 0:
+				var ap2: AnimationPlayer = aps[0]
+				for nm in ap2.get_animation_list():
+					if String(nm) != "RESET":
+						res["anim"] = ap2.get_animation(nm)
+						break
+				var rest := {}
+				if sks2.size() > 0:
+					var sk2: Skeleton3D = sks2[0]
+					for i in sk2.get_bone_count():
+						rest[String(sk2.get_bone_name(i))] = sk2.get_bone_rest(i).basis.orthonormalized().get_rotation_quaternion()
+				res["rest"] = rest
+			tmp.queue_free()
+	_anim_fonte[tipo] = res
+	return res
+
+# Animações do Mixamo (res://modelos/anim/<nome>.fbx) aplicadas ao esqueleto do modelo (só rotações dos ossos).
 func _anim_fbx(inst: Node) -> AnimationPlayer:
 	var sks := inst.find_children("*", "Skeleton3D", true, false)
 	if sks.is_empty():
@@ -644,56 +676,37 @@ func _anim_fbx(inst: Node) -> AnimationPlayer:
 	var lib := AnimationLibrary.new()
 	var total := 0
 	for tipo in ["parado", "andar", "correr", "atacar", "defender"]:
-		var cam := "res://modelos/anim/%s.fbx" % tipo
-		if not ResourceLoader.exists(cam):
+		var fonte := _anim_fonte_de(tipo)
+		if not fonte.has("anim"):
 			continue
-		var ps = load(cam)
-		if not (ps is PackedScene):
-			continue
-		var tmp := (ps as PackedScene).instantiate()
-		var aps := tmp.find_children("*", "AnimationPlayer", true, false)
-		if aps.size() > 0:
-			var ap2: AnimationPlayer = aps[0]
-			var nome_a := ""
-			for nm in ap2.get_animation_list():
-				if String(nm) != "RESET":
-					nome_a = String(nm)
-					break
-			if nome_a != "":
-				var orig: Animation = ap2.get_animation(nome_a)
-				var anim := Animation.new()
-				anim.length = orig.length
-				anim.loop_mode = Animation.LOOP_NONE if (tipo == "atacar" or tipo == "defender") else Animation.LOOP_LINEAR
-				var ok := 0
-				var sks2 := tmp.find_children("*", "Skeleton3D", true, false)
-				var sk2: Skeleton3D = sks2[0] if sks2.size() > 0 else null
-				for t in orig.get_track_count():
-					if orig.track_get_type(t) != Animation.TYPE_ROTATION_3D:
-						continue
-					var osso := String(orig.track_get_path(t).get_concatenated_subnames()).to_lower().replace(":", "_")
-					if not mapa.has(osso):
-						continue
-					var nt := anim.add_track(Animation.TYPE_ROTATION_3D)
-					anim.track_set_path(nt, NodePath("%s:%s" % [sk_path, mapa[osso]]))
-					# retarget: troca a pose de repouso do Mixamo pela do herói (evita pescoço/braços tortos)
-					var dq := Quaternion.IDENTITY
-					var i_h := sk.find_bone(mapa[osso])
-					var i_a := -1
-					if sk2 != null:
-						i_a = sk2.find_bone(String(orig.track_get_path(t).get_concatenated_subnames()))
-					if i_h >= 0 and i_a >= 0:
-						var rest_h: Quaternion = sk.get_bone_rest(i_h).basis.orthonormalized().get_rotation_quaternion()
-						var rest_a: Quaternion = sk2.get_bone_rest(i_a).basis.orthonormalized().get_rotation_quaternion()
-						dq = rest_h * rest_a.inverse()
-					for k in orig.track_get_key_count(t):
-						var qk: Quaternion = orig.track_get_key_value(t, k)
-						anim.rotation_track_insert_key(nt, orig.track_get_key_time(t, k), (dq * qk).normalized())
-					ok += 1
-				print("Animacao ", tipo, ": ", ok, " ossos de ", orig.get_track_count(), " trilhas, duracao ", orig.length)
-				if ok > 15:
-					lib.add_animation(tipo, anim)
-					total += 1
-		tmp.queue_free()
+		var orig: Animation = fonte["anim"]
+		var rest_a: Dictionary = fonte.get("rest", {})
+		var anim := Animation.new()
+		anim.length = orig.length
+		anim.loop_mode = Animation.LOOP_NONE if (tipo == "atacar" or tipo == "defender") else Animation.LOOP_LINEAR
+		var ok := 0
+		for t in orig.get_track_count():
+			if orig.track_get_type(t) != Animation.TYPE_ROTATION_3D:
+				continue
+			var osso_a := String(orig.track_get_path(t).get_concatenated_subnames())
+			var osso := osso_a.to_lower().replace(":", "_")
+			if not mapa.has(osso):
+				continue
+			var nt := anim.add_track(Animation.TYPE_ROTATION_3D)
+			anim.track_set_path(nt, NodePath("%s:%s" % [sk_path, mapa[osso]]))
+			# retarget: troca a pose de repouso do Mixamo pela do modelo (evita partes tortas)
+			var dq := Quaternion.IDENTITY
+			var i_h := sk.find_bone(mapa[osso])
+			if i_h >= 0 and rest_a.has(osso_a):
+				var rest_h: Quaternion = sk.get_bone_rest(i_h).basis.orthonormalized().get_rotation_quaternion()
+				dq = rest_h * (rest_a[osso_a] as Quaternion).inverse()
+			for k in orig.track_get_key_count(t):
+				var qk: Quaternion = orig.track_get_key_value(t, k)
+				anim.rotation_track_insert_key(nt, orig.track_get_key_time(t, k), (dq * qk).normalized())
+			ok += 1
+		if ok > 15:
+			lib.add_animation(tipo, anim)
+			total += 1
 	if total < 3:
 		ap.queue_free()
 		return null
@@ -701,7 +714,6 @@ func _anim_fbx(inst: Node) -> AnimationPlayer:
 	inst.add_child(ap)
 	return ap
 
-# Espada na mão direita e escudo no antebraço esquerdo (o personagem genérico do Mixamo não traz armas).
 func _peca_escudo(pai: Node3D, malha: Mesh, tam: Vector3, mat: Material, pos: Vector3, rot: Vector3) -> void:
 	if malha is BoxMesh:
 		(malha as BoxMesh).size = tam
@@ -980,7 +992,7 @@ func _humano(corpo: Color, pele: Color, perna: Color, comp_robe: bool) -> Node3D
 	return r
 
 # Ajusta o material do modelo importado: mantém a textura original e reduz o brilho.
-func _tingir(no: Node3D, slug: String) -> void:
+func _tingir(no: Node3D, slug: String, tinte: Color = Color(1, 1, 1)) -> void:
 	var base_tex: Texture2D = null
 	var norm_tex: Texture2D = null
 	var cb := "res://modelos/heroi_%s_base.jpg" % slug
@@ -1014,6 +1026,8 @@ func _tingir(no: Node3D, slug: String) -> void:
 				nm.emission_enabled = true
 				nm.emission_texture = nm.albedo_texture
 				nm.emission_energy_multiplier = 0.45
+			if tinte != Color(1, 1, 1) and nm.albedo_texture == null:
+				nm.albedo_color = tinte.lightened(0.25)
 			nm.rim_enabled = true
 			nm.rim = 0.2
 			nm.rim_tint = 0.5
@@ -1023,7 +1037,7 @@ func _heroi_modelo(cls: String) -> Node3D:
 	# prefere o modelo do Mixamo (compatível com as animações); senão usa o .glb antigo
 	var cam_mx := "res://modelos/heroi_%s_mixamo.fbx" % _slug(cls)
 	var ext := _modelo_glb(cam_mx, 1.7) if ResourceLoader.exists(cam_mx) else null
-	if ext != null:
+	if ext != null and _slug(cls) == "guerreiro":
 		_armar_mixamo(ext)
 	if ext == null:
 		ext = _modelo_glb("res://modelos/heroi_%s.glb" % _slug(cls), 1.7)
@@ -1077,8 +1091,15 @@ func _heroi_modelo(cls: String) -> Node3D:
 	return r
 
 func _monstro_modelo(id: String, M: Dictionary) -> Node3D:
-	var ext := _modelo_glb("res://modelos/mon_%s.glb" % id, 1.3)
+	var cam_mx := "res://modelos/mon_%s_mixamo.fbx" % id
+	var ext := _modelo_glb(cam_mx, 1.3) if ResourceLoader.exists(cam_mx) else null
+	var base_id := "lobo" if id.begins_with("lobo") else id
+	if ext == null and ResourceLoader.exists("res://modelos/mon_%s.fbx" % base_id):
+		ext = _modelo_glb("res://modelos/mon_%s.fbx" % base_id, 1.0 if base_id == "lobo" else 1.3)
+	if ext == null:
+		ext = _modelo_glb("res://modelos/mon_%s.glb" % id, 1.3)
 	if ext != null:
+		_tingir(ext, "mon_" + id, Color(M["cor"]) if base_id == "lobo" else Color(1, 1, 1))
 		ext.name = "corpo"
 		return ext
 	var forma: String = Data.FORMA.get(id, "hum")
@@ -1223,7 +1244,7 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 		var def: bool = P.get("def", false)
 		_anim_glb(heroi, "atacar" if atq > 0.0 else ("defender" if def else ("andar" if mov else "idle")), an, 1.0 - atq / 0.4, mov)
 		if heroi.has_meta("ap"):
-			var esc: Node3D = heroi.get_meta("escudo", null)
+			var esc: Node3D = heroi.get_meta("escudo") if heroi.has_meta("escudo") else null
 			if esc != null and esc.is_inside_tree():
 				var esk: Skeleton3D = heroi.get_meta("esc_sk")
 				var bf: int = heroi.get_meta("esc_bf")
@@ -1389,7 +1410,14 @@ func _npcs_atualizar() -> void:
 		var pos := Vector3(float(n["x"]), 0, float(n["y"]))
 		if not npcs.has(id):
 			var c := Color(n["cor"])
-			var h := _humano(c.darkened(0.2), Color("#e0b690"), c.darkened(0.5), true)
+			var h: Node3D = null
+			var cam_npc := "res://modelos/npc_%s_mixamo.fbx" % id
+			if ResourceLoader.exists(cam_npc):
+				h = _modelo_glb(cam_npc, 1.7)
+				if h != null:
+					_tingir(h, "npc_" + id)
+			if h == null:
+				h = _humano(c.darkened(0.2), Color("#e0b690"), c.darkened(0.5), true)
 			h.position = pos
 			add_child(h)
 			var ex := _etiqueta("!", 70, Color("#f1c40f"))
@@ -1401,6 +1429,8 @@ func _npcs_atualizar() -> void:
 			h.add_child(nome)
 			npcs[id] = h
 		var no: Node3D = npcs[id]
+		if no.has_meta("glb"):
+			_anim_glb(no, "idle")
 		var dv := Vector2(float(P["x"]), float(P["y"])) / float(T) - Vector2(pos.x, pos.z)
 		if dv.length() < 8.0:
 			no.rotation.y = lerp_angle(no.rotation.y, atan2(dv.x, dv.y), 0.1)
