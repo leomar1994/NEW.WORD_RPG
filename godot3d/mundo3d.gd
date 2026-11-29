@@ -1538,7 +1538,7 @@ func _camera(pp: Vector2) -> void:
 	var pitch := deg_to_rad(pitch_v)
 	zoom_v = lerpf(zoom_v, float(jogo.zoom), 0.18)
 	var dist := zoom_v
-	cam_yaw = lerp_angle(cam_yaw, float(jogo.P["rumo"]), 0.12)
+	cam_yaw = lerp_angle(cam_yaw, float(jogo.cam_rumo), 0.25)
 	var off := Vector3(-sin(cam_yaw) * cos(pitch), sin(pitch), -cos(cam_yaw) * cos(pitch)) * dist
 	var tre := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * sh * 0.35
 	cam.position = alvo + off + tre

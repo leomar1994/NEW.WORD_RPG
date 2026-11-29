@@ -43,6 +43,7 @@ var shake := 0.0
 var flash_dano: ColorRect
 var hudc: Control
 var alvo_atual = null
+var cam_rumo := PI              # direção da câmera (arrastar com o botão direito); o boneco vira para onde anda
 var mira := Vector2.ZERO        # posição do mouse no chão (em pixels do jogo)
 var ignora_clique := 0
 # segurar o botão direito e arrastar gira a câmera (defesa fica no Shift)
@@ -324,6 +325,7 @@ func _novo_jogo(cls: String, opt := {}) -> void:
 		"pvmax": pv, "pv": pv, "cdA": 0.0, "cdF": 0.0, "slots": 2, "face": 1,
 		"inv": _inv_inicial(), "eq": {"arma": "", "corpo": "", "mochila": ""}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0, "def": false, "rumo": PI, "vel": 0.0, "cds": {}, "gri": [], "regen": 0.0, "sangria": 0.0, "surto": 0.0, "escudo": 0.0, "esq": 0.0, "bencao": 0.0, "veneno": 0, "furt_prox": false}
 	P["nome"] = conta.nome if online else ""
+	cam_rumo = float(P["rumo"])
 	var arma_ini := {"Guerreiro": "espada_ferro", "Mago": "cajado_runico", "Ladino": "adaga_aco", "Clérigo": "maca_ferro", "Bruxo": "cajado_runico", "Feiticeiro": "cajado_runico"}
 	P["eq"]["arma"] = arma_ini[cls]
 	for ok in opt:
@@ -349,7 +351,7 @@ func _novo_jogo(cls: String, opt := {}) -> void:
 	print("[tempo] novo jogo (gerar mapa e monstros): ", Time.get_ticks_msec() - tn, " ms")
 	_log("Bem-vindo! A Guilda (porta de baixo da vila) tem uma missão. Cada missão cumprida abre novas terras.", "#f1c40f")
 	_salvar()
-	_log("Controles: W anda, S recua, A/D andam de lado. Segure o botão direito do mouse e arraste para girar a câmera. Mouse: clique ataca/coleta, roda dá zoom. Dica: aperte E perto de árvores, minérios e ervas para coletar. Crie um Kit de Acampamento (bolsa > Criar) para descansar em terras distantes.", "#c9a24a")
+	_log("Controles: W anda, S recua, A/D andam de lado. Segure o botão direito do mouse e arraste para girar a câmera livremente; o boneco vira para onde anda. Mouse: clique ataca/coleta, roda dá zoom. Dica: aperte E perto de árvores, minérios e ervas para coletar. Crie um Kit de Acampamento (bolsa > Criar) para descansar em terras distantes.", "#c9a24a")
 
 # ===================== SALVAR / CARREGAR =====================
 var arq_save := "user://reinos_save.dat"
@@ -405,6 +407,7 @@ func _carregar() -> void:
 	P["dano_t"] = 0.0
 	P["def"] = false
 	P["rumo"] = float(P.get("rumo", PI))
+	cam_rumo = float(P["rumo"])
 	P["vel"] = 0.0
 	if not P.has("pts"):
 		P["pts"] = 0
@@ -1642,7 +1645,8 @@ func _usar_hab(id: String, ext := false) -> void:
 		_log("Sem espaços de magia! Descanse ou use a Poção de Energia.", "#e74c3c")
 		return
 	var pos := Vector2(P["x"], P["y"])
-	var fr := Vector2(sin(float(P["rumo"])), cos(float(P["rumo"])))
+	P["rumo"] = cam_rumo
+	var fr := Vector2(sin(cam_rumo), cos(cam_rumo))
 	match id:
 		"surto":
 			P["surto"] = 6.0
@@ -2146,7 +2150,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			arr_ativo = false
 		return
 	if ev is InputEventMouseMotion and arr_ativo and tela == "jogo":
-		P["rumo"] = wrapf(float(P["rumo"]) - ev.relative.x * 0.006, -PI, PI)
+		cam_rumo = wrapf(cam_rumo - ev.relative.x * 0.006, -PI, PI)
 		inclina = clampf(inclina + ev.relative.y * 0.25, 20.0, 80.0)
 		return
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
@@ -2263,7 +2267,7 @@ func _process(dt: float) -> void:
 		_salvar()
 	som.fogo_dist(Vector2(float(P["x"]) / Data.T - VX, float(P["y"]) / Data.T - VY).length())
 	# a mira é sempre à frente do personagem (WASD move e gira; o mouse só ataca/coleta/zoom)
-	var fr := Vector2(sin(float(P["rumo"])), cos(float(P["rumo"])))
+	var fr := Vector2(sin(cam_rumo), cos(cam_rumo))
 	mira = Vector2(P["x"], P["y"]) + fr * T * 3.0
 	var sobre_bolsa: bool = bolsa and bolsa_rect().has_point(get_viewport().get_mouse_position())
 	if arr_ativo and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
@@ -2301,13 +2305,17 @@ func _process(dt: float) -> void:
 			P["mov"] = true
 			P["vel"] = vel
 			P["anim"] += dt * 10.0 * (vel / 110.0)
-			var rr := float(P["rumo"])
+			var rr := cam_rumo
 			var dir := Vector2(sin(rr), cos(rr)) * fw + Vector2(cos(rr), -sin(rr)) * gira
 			var v := dir.normalized() * vel * dt
+			if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+				P["rumo"] = lerp_angle(float(P["rumo"]), atan2(dir.x, dir.y), minf(1.0, 14.0 * dt))
 			if _livre(P["x"] + v.x, P["y"]):
 				P["x"] += v.x
 			if _livre(P["x"], P["y"] + v.y):
 				P["y"] += v.y
+	if dlg == "" and P["pv"] > 0 and (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or float(P["atq_t"]) > 0.0):
+		P["rumo"] = lerp_angle(float(P["rumo"]), cam_rumo, minf(1.0, 18.0 * dt))
 	if seguro() and P["pv"] < P["pvmax"]:
 		nota += dt
 		if nota > 0.5:
