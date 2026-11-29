@@ -1328,10 +1328,11 @@ func _tingir(no: Node3D, slug: String, tinte: Color = Color(1, 1, 1)) -> void:
 func _heroi_modelo(cls: String) -> Node3D:
 	# prefere o modelo do Mixamo (compatível com as animações); senão usa o .glb antigo
 	var cam_mx := "res://modelos/heroi_%s_mixamo.fbx" % _slug(cls)
-	var ext := _modelo_glb(cam_mx, 1.7) if ResourceLoader.exists(cam_mx) else null
+	# o Mago usa o modelo montado por código (chapéu pontudo, túnica longa e cajado): o FBX do Mixamo dele é um personagem blindado
+	var ext := _modelo_glb(cam_mx, 1.7) if (ResourceLoader.exists(cam_mx) and cls != "Mago") else null
 	if ext != null and _slug(cls) == "guerreiro":
 		_armar_mixamo(ext)
-	if ext == null:
+	if ext == null and cls != "Mago":
 		ext = _modelo_glb("res://modelos/heroi_%s.glb" % _slug(cls), 1.7)
 	if ext != null:
 		_tingir(ext, _slug(cls))
@@ -1354,9 +1355,11 @@ func _heroi_modelo(cls: String) -> Node3D:
 			_caixa(arma, Vector3(0.24, 0.05, 0.08), Vector3(0, -0.04, 0), Color("#d8b24a"))
 			_caixa(be, Vector3(0.05, 0.4, 0.34), Vector3(-0.1, -0.25, 0.05), Color("#7a5a3a"))
 		"Mago":
-			_cil(r, 0.0, 0.26, 0.5, Vector3(0, 1.5, 0), cor.darkened(0.1))
-			_cil(r, 0.3, 0.3, 0.04, Vector3(0, 1.3, 0), cor.darkened(0.2))
-			_caixa(r, Vector3(0.2, 0.18, 0.05), Vector3(0, 1.1, 0.13), Color("#d8d8d8"))
+			_cil(r, 0.22, 0.38, 1.05, Vector3(0, 0.52, 0), cor.darkened(0.05))      # túnica longa até o chão
+			_cil(r, 0.27, 0.27, 0.07, Vector3(0, 0.86, 0), Color("#d8b24a"))        # faixa dourada na cintura
+			_cil(r, 0.0, 0.21, 0.6, Vector3(0, 1.6, 0), cor.darkened(0.1))          # chapéu pontudo
+			_cil(r, 0.36, 0.36, 0.04, Vector3(0, 1.3, 0), cor.darkened(0.25))       # aba do chapéu
+			_caixa(r, Vector3(0.14, 0.24, 0.05), Vector3(0, 1.03, 0.13), Color("#e8e8e8"))  # barba
 			arma.rotation.x = 0.0
 			_cil(arma, 0.025, 0.025, 1.5, Vector3(0, 0.25, 0), Color("#5a3a1a"))
 			_esf(arma, 0.09, Vector3(0, 1.05, 0), Color("#9b6bff"), 3.0)
