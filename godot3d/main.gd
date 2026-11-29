@@ -2211,7 +2211,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventMouseMotion and arr_ativo and tela == "jogo":
 		cam_rumo = wrapf(cam_rumo - ev.relative.x * 0.006, -PI, PI)
-		inclina = clampf(inclina + ev.relative.y * 0.25, 20.0, 80.0)
+		inclina = clampf(inclina + ev.relative.y * 0.25, 8.0, 80.0)
 		return
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 		_clicar(ev.position)

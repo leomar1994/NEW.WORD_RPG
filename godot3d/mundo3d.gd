@@ -82,6 +82,7 @@ func _ready() -> void:
 	sol.shadow_normal_bias = 1.4
 	sol.light_volumetric_fog_energy = 1.3
 	add_child(sol)
+	_criar_lua()
 	tocha = OmniLight3D.new()
 	tocha.omni_range = 14.0
 	tocha.light_color = Color(1.0, 0.78, 0.5)
@@ -1514,13 +1515,96 @@ func _process(dt: float) -> void:
 	_remotos_atualizar()
 	_efeitos()
 
+# ---------- Lua ----------
+var lua_luz: DirectionalLight3D
+var lua_no: Node3D
+var lua_mat: StandardMaterial3D
+var lua_halo_mat: StandardMaterial3D
+const LUA_AZ := 2.3     # direção da lua no mundo (radianos)
+const LUA_EL := 0.62    # altura no céu (radianos)
+
+func _criar_lua() -> void:
+	# luz do luar: azulada e suave, só à noite
+	lua_luz = DirectionalLight3D.new()
+	lua_luz.rotation_degrees = Vector3(-52, rad_to_deg(LUA_AZ), 0)
+	lua_luz.light_color = Color(0.6, 0.7, 1.0)
+	lua_luz.light_energy = 0.0
+	lua_luz.shadow_enabled = false
+	lua_luz.light_volumetric_fog_energy = 0.0
+	add_child(lua_luz)
+	# disco da lua (sem luz/neblina, sempre visível no céu)
+	lua_no = Node3D.new()
+	add_child(lua_no)
+	lua_mat = StandardMaterial3D.new()
+	lua_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lua_mat.disable_fog = true
+	lua_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	lua_mat.albedo_color = Color(0.93, 0.95, 1.0, 0.0)
+	var disco := MeshInstance3D.new()
+	var es := SphereMesh.new()
+	es.radius = 7.0
+	es.height = 14.0
+	es.radial_segments = 32
+	es.rings = 16
+	disco.mesh = es
+	disco.material_override = lua_mat
+	disco.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lua_no.add_child(disco)
+	# manchas (crateras) mais escuras na frente do disco
+	for c in [[-2.2, 1.6, 1.6], [1.8, -1.2, 1.2], [0.6, 2.8, 0.9], [-1.0, -2.6, 1.0]]:
+		var cr := MeshInstance3D.new()
+		var cm := SphereMesh.new()
+		cm.radius = float(c[2])
+		cm.height = float(c[2]) * 2.0
+		cr.mesh = cm
+		var mt := StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.disable_fog = true
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mt.albedo_color = Color(0.72, 0.78, 0.9, 0.0)
+		cr.material_override = mt
+		cr.position = Vector3(float(c[0]), float(c[1]), -5.6)
+		cr.scale = Vector3(1, 1, 0.12)
+		cr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cr.set_meta("mt", mt)
+		lua_no.add_child(cr)
+	# brilho ao redor
+	var halo := MeshInstance3D.new()
+	var hs := SphereMesh.new()
+	hs.radius = 13.0
+	hs.height = 26.0
+	halo.mesh = hs
+	lua_halo_mat = StandardMaterial3D.new()
+	lua_halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lua_halo_mat.disable_fog = true
+	lua_halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	lua_halo_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	lua_halo_mat.albedo_color = Color(0.45, 0.55, 0.95, 0.0)
+	halo.material_override = lua_halo_mat
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lua_no.add_child(halo)
+
+func _lua_atualizar(noite: float) -> void:
+	var f := clampf((noite - 0.15) / 0.5, 0.0, 1.0)
+	lua_luz.light_energy = 0.55 * f
+	lua_mat.albedo_color.a = f
+	lua_halo_mat.albedo_color.a = 0.18 * f
+	for ch in lua_no.get_children():
+		if ch.has_meta("mt"):
+			(ch.get_meta("mt") as StandardMaterial3D).albedo_color.a = 0.45 * f
+	lua_no.visible = f > 0.01
+	var dir := Vector3(sin(LUA_AZ) * cos(LUA_EL), sin(LUA_EL), cos(LUA_AZ) * cos(LUA_EL))
+	lua_no.position = cam.position + dir * 112.0
+	lua_no.look_at(cam.position, Vector3.UP)
+
 func _luzes(pp: Vector2) -> void:
 	var noite: float = jogo.noite_v
 	var tk := Time.get_ticks_msec() / 1000.0
 	sol.light_energy = lerpf(0.3, 0.07, noite)
 	sol.light_color = Color(1.0, 0.93, 0.82).lerp(Color(0.45, 0.55, 1.0), noite)
-	env.ambient_light_energy = lerpf(0.24, 0.26, noite)
-	env.ambient_light_color = Color(0.5, 0.46, 0.58).lerp(Color(0.16, 0.18, 0.34), noite)
+	env.ambient_light_energy = lerpf(0.24, 0.4, noite)
+	env.ambient_light_color = Color(0.5, 0.46, 0.58).lerp(Color(0.2, 0.24, 0.42), noite)
+	_lua_atualizar(noite)
 	tocha.position = Vector3(pp.x, 4.6, pp.y + 1.6)
 	tocha.light_energy = 1.35 + sin(tk * 9.0) * 0.07 + sin(tk * 23.0) * 0.04
 	luz_fogo.light_energy = 1.3 + sin(tk * 7.0) * 0.2 + sin(tk * 19.0) * 0.12
