@@ -47,6 +47,7 @@ var mira := Vector2.ZERO        # posição do mouse no chão (em pixels do jogo
 var ignora_clique := 0
 # segurar o botão direito e arrastar gira a câmera (defesa fica no Shift)
 var arr_ativo := false
+var inclina := 50.0          # ângulo da câmera (graus): arrastar para cima/baixo com o botão direito
 var ajuste_on := false          # Q: modo de ajuste da pose do braço da espada
 var aj := {"ra": -0.9, "rf": -1.5, "rz": 0.0, "ry": 1.5}
 var mouse_livre := false         # Esc solta o mouse da janela (para alcançar o editor ou outros programas)
@@ -1779,6 +1780,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventMouseMotion and arr_ativo and tela == "jogo":
 		P["rumo"] = wrapf(float(P["rumo"]) - ev.relative.x * 0.006, -PI, PI)
+		inclina = clampf(inclina + ev.relative.y * 0.25, 20.0, 80.0)
 		return
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 		_clicar(ev.position)

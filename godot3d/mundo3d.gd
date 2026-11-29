@@ -1496,10 +1496,13 @@ const QUALIDADE_ALTA := false
 
 var cam_yaw := PI
 
+var pitch_v := 50.0
+
 func _camera(pp: Vector2) -> void:
 	var sh: float = jogo.shake
 	var alvo := Vector3(pp.x, 0.6, pp.y)
-	var pitch := deg_to_rad(50.0)
+	pitch_v = lerpf(pitch_v, float(jogo.inclina), 0.2)
+	var pitch := deg_to_rad(pitch_v)
 	zoom_v = lerpf(zoom_v, float(jogo.zoom), 0.18)
 	var dist := zoom_v
 	cam_yaw = lerp_angle(cam_yaw, float(jogo.P["rumo"]), 0.12)
