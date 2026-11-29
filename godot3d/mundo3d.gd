@@ -43,26 +43,29 @@ func _ready() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.05, 0.05, 0.1)
 	env.fog_density = 0.014
-	env.glow_enabled = true
+	env.glow_enabled = QUALIDADE_ALTA
 	env.glow_intensity = 0.7
 	env.glow_hdr_threshold = 1.0
 	env.glow_bloom = 0.04
-	# acabamento sombrio: oclusão ambiente, reflexos, névoa volumétrica com raios de luz, cor dessaturada
-	env.ssao_enabled = true
-	env.ssao_radius = 1.4
-	env.ssao_intensity = 2.6
-	env.ssao_power = 1.6
-	env.ssr_enabled = false   # reflexos de tela deixavam o jogo pesado e abrindo devagar
-	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.022
-	env.volumetric_fog_albedo = Color(0.55, 0.58, 0.68)
-	env.volumetric_fog_emission = Color(0.02, 0.02, 0.035)
-	env.volumetric_fog_length = 48.0
-	env.volumetric_fog_anisotropy = 0.55
+	# Qualidade: por padrão leve (PCs fracos travavam). Troque QUALIDADE_ALTA para true para ligar os efeitos pesados.
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.14
-	env.adjustment_saturation = 0.86
-	get_viewport().use_taa = true
+	env.adjustment_contrast = 1.1
+	env.adjustment_saturation = 0.9
+	if QUALIDADE_ALTA:
+		env.ssao_enabled = true
+		env.ssao_radius = 1.4
+		env.ssao_intensity = 2.6
+		env.ssao_power = 1.6
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = 0.022
+		env.volumetric_fog_albedo = Color(0.55, 0.58, 0.68)
+		env.volumetric_fog_emission = Color(0.02, 0.02, 0.035)
+		env.volumetric_fog_length = 48.0
+		env.volumetric_fog_anisotropy = 0.55
+		get_viewport().use_taa = true
+	else:
+		get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+		get_viewport().scaling_3d_scale = 0.8
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -70,8 +73,8 @@ func _ready() -> void:
 	sol.rotation_degrees = Vector3(-58, -35, 0)
 	sol.shadow_enabled = true
 	sol.directional_shadow_max_distance = 45.0
-	sol.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sol.shadow_blur = 1.6
+	sol.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sol.shadow_blur = 1.0
 	sol.shadow_normal_bias = 1.4
 	sol.light_volumetric_fog_energy = 1.3
 	add_child(sol)
@@ -79,7 +82,7 @@ func _ready() -> void:
 	tocha.omni_range = 11.0
 	tocha.light_color = Color(1.0, 0.78, 0.5)
 	tocha.light_energy = 2.0
-	tocha.shadow_enabled = true
+	tocha.shadow_enabled = QUALIDADE_ALTA
 	add_child(tocha)
 	luz_fogo = OmniLight3D.new()
 	luz_fogo.omni_range = 9.0
@@ -883,6 +886,7 @@ func _luzes(pp: Vector2) -> void:
 		ch.scale = Vector3(1.0 + sin(tk * 11.0 + i) * 0.12, 1.0 + sin(tk * 8.0 + i * 2.0) * 0.18, 1.0 + sin(tk * 10.0 + i) * 0.12)
 
 var zoom_v := 13.0
+const QUALIDADE_ALTA := false
 
 func _camera(pp: Vector2) -> void:
 	var sh: float = jogo.shake
