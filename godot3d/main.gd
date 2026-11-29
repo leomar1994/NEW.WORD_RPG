@@ -45,11 +45,8 @@ var hudc: Control
 var alvo_atual = null
 var mira := Vector2.ZERO        # posição do mouse no chão (em pixels do jogo)
 var ignora_clique := 0
-# arrastar com o botão esquerdo gira a câmera; clique rápido (sem arrastar) ataca/coleta
-var arr_ativo := false     # botão esquerdo pressionado no mundo
-var arr_px := 0.0          # quanto o mouse andou desde o clique
-var arr_t := 0.0           # há quanto tempo está pressionado
-var arr_pos := Vector2.ZERO
+# segurar o botão direito e arrastar gira a câmera (defesa fica no Shift)
+var arr_ativo := false
 var ajuste_on := false          # Q: modo de ajuste da pose do braço da espada
 var aj := {"ra": -0.9, "rf": -1.5, "rz": 0.0, "ry": 1.5}
 var mouse_livre := false         # Esc solta o mouse da janela (para alcançar o editor ou outros programas)
@@ -1773,24 +1770,15 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			zoom = clampf(zoom + 1.2, 6.0, 26.0)
 			return
-	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and tela == "jogo" and dlg == "" and not parado:
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_RIGHT and tela == "jogo":
 		var sb: bool = bolsa and bolsa_rect().has_point(ev.position)
-		if ev.pressed and not sb:
+		if ev.pressed and not sb and dlg == "" and not parado:
 			arr_ativo = true
-			arr_px = 0.0
-			arr_t = 0.0
-			arr_pos = ev.position
-			return
-		if not ev.pressed and arr_ativo:
+		elif not ev.pressed:
 			arr_ativo = false
-			if arr_px < 8.0 and arr_t < 0.35:
-				if not _clicar(arr_pos):
-					_usar_q()
-			return
+		return
 	if ev is InputEventMouseMotion and arr_ativo and tela == "jogo":
-		arr_px += absf(ev.relative.x) + absf(ev.relative.y)
-		if arr_px >= 8.0:
-			P["rumo"] = wrapf(float(P["rumo"]) - ev.relative.x * 0.006, -PI, PI)
+		P["rumo"] = wrapf(float(P["rumo"]) - ev.relative.x * 0.006, -PI, PI)
 		return
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 		_clicar(ev.position)
@@ -1911,11 +1899,9 @@ func _process(dt: float) -> void:
 	var fr := Vector2(sin(float(P["rumo"])), cos(float(P["rumo"])))
 	mira = Vector2(P["x"], P["y"]) + fr * T * 3.0
 	var sobre_bolsa: bool = bolsa and bolsa_rect().has_point(get_viewport().get_mouse_position())
-	if arr_ativo:
-		arr_t += dt
-		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-			arr_ativo = false
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and dlg == "" and not sobre_bolsa and Time.get_ticks_msec() > ignora_clique and (not arr_ativo or (arr_px < 8.0 and arr_t >= 0.35)):
+	if arr_ativo and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		arr_ativo = false
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and dlg == "" and not sobre_bolsa and Time.get_ticks_msec() > ignora_clique:
 		_usar_q()
 	P["cdA"] = max(0.0, P["cdA"] - dt)
 	P["cdF"] = max(0.0, P["cdF"] - dt)
@@ -1925,7 +1911,7 @@ func _process(dt: float) -> void:
 		P[tk] = maxf(0.0, float(P.get(tk, 0.0)) - dt)
 	for ck in P["cds"].keys():
 		P["cds"][ck] = maxf(0.0, float(P["cds"][ck]) - dt)
-	P["def"] = dlg == "" and P["pv"] > 0 and not sobre_bolsa and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_key_pressed(KEY_SHIFT))
+	P["def"] = dlg == "" and P["pv"] > 0 and not sobre_bolsa and Input.is_key_pressed(KEY_SHIFT)
 	P["mov"] = false
 	P["vel"] = 0.0
 	if dlg == "" and P["pv"] > 0:
