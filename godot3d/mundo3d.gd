@@ -572,6 +572,7 @@ func _modelo_glb(caminho: String, altura: float) -> Node3D:
 	var envo := Node3D.new()
 	envo.add_child(inst)
 	envo.set_meta("glb", true)
+	envo.set_meta("u", 1.0 / maxf(k, 0.0001))
 	var aps := inst.find_children("*", "AnimationPlayer", true, false)
 	var ap: AnimationPlayer = null
 	if aps.size() > 0:
@@ -608,8 +609,10 @@ func _modelo_glb(caminho: String, altura: float) -> Node3D:
 					ap.add_animation_library("", lib)
 				lib.add_animation(tipo, anim)
 		tmp.queue_free()
-	if ap == null and caminho.contains("heroi_"):
-		ap = _anim_fbx(inst)
+	if caminho.contains("heroi_"):
+		var ap_fbx := _anim_fbx(inst)
+		if ap_fbx != null:
+			ap = ap_fbx
 	if ap != null:
 		envo.set_meta("ap", ap)
 	else:
@@ -697,6 +700,59 @@ func _anim_fbx(inst: Node) -> AnimationPlayer:
 	ap.add_animation_library("", lib)
 	inst.add_child(ap)
 	return ap
+
+# Espada na mão direita e escudo no antebraço esquerdo (o personagem genérico do Mixamo não traz armas).
+func _armar_mixamo(envo: Node3D) -> void:
+	var sks := envo.find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty():
+		return
+	var sk: Skeleton3D = sks[0]
+	envo.set_meta("mx", true)
+	var u: float = float(envo.get_meta("u", 100.0))
+	var aco := StandardMaterial3D.new()
+	aco.albedo_color = Color(0.78, 0.8, 0.85)
+	aco.metallic = 0.6
+	aco.roughness = 0.35
+	var couro := StandardMaterial3D.new()
+	couro.albedo_color = Color(0.3, 0.18, 0.1)
+	couro.roughness = 0.9
+	var escudo_m := StandardMaterial3D.new()
+	escudo_m.albedo_color = Color(0.45, 0.2, 0.15)
+	escudo_m.roughness = 0.7
+	var bd := _osso(sk, "righthand")
+	if bd >= 0:
+		var ba := BoneAttachment3D.new()
+		ba.bone_name = sk.get_bone_name(bd)
+		sk.add_child(ba)
+		var lamina := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.05, 0.85, 0.012) * u
+		lamina.mesh = bm
+		lamina.material_override = aco
+		lamina.position = Vector3(0, 0.5, 0) * u
+		ba.add_child(lamina)
+		var guarda := MeshInstance3D.new()
+		var gm := BoxMesh.new()
+		gm.size = Vector3(0.2, 0.03, 0.04) * u
+		guarda.mesh = gm
+		guarda.material_override = couro
+		guarda.position = Vector3(0, 0.08, 0) * u
+		ba.add_child(guarda)
+	var be := _osso(sk, "leftforearm")
+	if be >= 0:
+		var bb := BoneAttachment3D.new()
+		bb.bone_name = sk.get_bone_name(be)
+		sk.add_child(bb)
+		var disco := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.27 * u
+		cm.bottom_radius = 0.27 * u
+		cm.height = 0.05 * u
+		disco.mesh = cm
+		disco.material_override = escudo_m
+		disco.rotation = Vector3(0, 0, PI / 2.0)
+		disco.position = Vector3(0.12, 0.15, 0) * u
+		bb.add_child(disco)
 
 func _osso(sk: Skeleton3D, suf: String) -> int:
 	for i in sk.get_bone_count():
@@ -911,13 +967,24 @@ func _tingir(no: Node3D, slug: String) -> void:
 			nm.metallic_specular = 0.3
 			nm.roughness = 0.85
 			nm.emission_enabled = false
+			if no.has_meta("mx") and nm.albedo_texture != null:
+				nm.albedo_color = Color(1, 1, 1)
+				nm.emission_enabled = true
+				nm.emission_texture = nm.albedo_texture
+				nm.emission_energy_multiplier = 0.45
 			nm.rim_enabled = true
 			nm.rim = 0.2
 			nm.rim_tint = 0.5
 			m.set_surface_override_material(s, nm)
 
 func _heroi_modelo(cls: String) -> Node3D:
-	var ext := _modelo_glb("res://modelos/heroi_%s.glb" % _slug(cls), 1.7)
+	# prefere o modelo do Mixamo (compatível com as animações); senão usa o .glb antigo
+	var cam_mx := "res://modelos/heroi_%s_mixamo.fbx" % _slug(cls)
+	var ext := _modelo_glb(cam_mx, 1.7) if ResourceLoader.exists(cam_mx) else null
+	if ext != null:
+		_armar_mixamo(ext)
+	if ext == null:
+		ext = _modelo_glb("res://modelos/heroi_%s.glb" % _slug(cls), 1.7)
 	if ext != null:
 		_tingir(ext, _slug(cls))
 		return ext
