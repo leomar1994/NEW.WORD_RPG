@@ -662,6 +662,8 @@ func _anim_fbx(inst: Node) -> AnimationPlayer:
 				anim.length = orig.length
 				anim.loop_mode = Animation.LOOP_NONE if (tipo == "atacar" or tipo == "defender") else Animation.LOOP_LINEAR
 				var ok := 0
+				var sks2 := tmp.find_children("*", "Skeleton3D", true, false)
+				var sk2: Skeleton3D = sks2[0] if sks2.size() > 0 else null
 				for t in orig.get_track_count():
 					if orig.track_get_type(t) != Animation.TYPE_ROTATION_3D:
 						continue
@@ -670,8 +672,19 @@ func _anim_fbx(inst: Node) -> AnimationPlayer:
 						continue
 					var nt := anim.add_track(Animation.TYPE_ROTATION_3D)
 					anim.track_set_path(nt, NodePath("%s:%s" % [sk_path, mapa[osso]]))
+					# retarget: troca a pose de repouso do Mixamo pela do herói (evita pescoço/braços tortos)
+					var dq := Quaternion.IDENTITY
+					var i_h := sk.find_bone(mapa[osso])
+					var i_a := -1
+					if sk2 != null:
+						i_a = sk2.find_bone(String(orig.track_get_path(t).get_concatenated_subnames()))
+					if i_h >= 0 and i_a >= 0:
+						var rest_h: Quaternion = sk.get_bone_rest(i_h).basis.orthonormalized().get_rotation_quaternion()
+						var rest_a: Quaternion = sk2.get_bone_rest(i_a).basis.orthonormalized().get_rotation_quaternion()
+						dq = rest_h * rest_a.inverse()
 					for k in orig.track_get_key_count(t):
-						anim.rotation_track_insert_key(nt, orig.track_get_key_time(t, k), orig.track_get_key_value(t, k))
+						var qk: Quaternion = orig.track_get_key_value(t, k)
+						anim.rotation_track_insert_key(nt, orig.track_get_key_time(t, k), (dq * qk).normalized())
 					ok += 1
 				print("Animacao ", tipo, ": ", ok, " ossos de ", orig.get_track_count(), " trilhas, duracao ", orig.length)
 				if ok > 15:
