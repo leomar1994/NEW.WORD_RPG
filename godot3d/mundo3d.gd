@@ -446,6 +446,39 @@ func _montar_mapa() -> void:
 	raiz_mapa.add_child(_mm(cp, tf_c, cr_c, true))
 	_montar_casas()
 
+func _peca_vila(nome: String) -> Node3D:
+	var cam := "res://modelos/vila/%s.gltf" % nome
+	if not ResourceLoader.exists(cam):
+		return null
+	var ps = load(cam)
+	if not (ps is PackedScene):
+		return null
+	return (ps as PackedScene).instantiate() as Node3D
+
+func _fade_mats(no: Node, lista: Array) -> void:
+	for mi in no.find_children("*", "MeshInstance3D", true, false):
+		var m: MeshInstance3D = mi
+		if m.mesh == null:
+			continue
+		for i in m.mesh.get_surface_count():
+			var mat := m.get_active_material(i)
+			if mat is StandardMaterial3D:
+				var d: StandardMaterial3D = (mat as StandardMaterial3D).duplicate()
+				d.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				m.set_surface_override_material(i, d)
+				lista.append(d)
+
+func _ponha(pai: Node3D, nome: String, pos: Vector3, rot_y: float, esc: Vector3, lista: Array) -> Node3D:
+	var n := _peca_vila(nome)
+	if n == null:
+		return null
+	n.position = pos
+	n.rotation.y = rot_y
+	n.scale = esc
+	pai.add_child(n)
+	_fade_mats(n, lista)
+	return n
+
 func _montar_casas() -> void:
 	casas.clear()
 	for c in Data.CASAS:
@@ -454,49 +487,57 @@ func _montar_casas() -> void:
 		var w: float = float(c[2])
 		var h: float = float(c[3])
 		var nome: String = c[4]
-		var parede := Color("#6a4a3a")
-		var telha := Color("#6b2420")
-		if nome == "Templo":
-			parede = Color("#b8b0a0")
-			telha = Color("#3a4a66")
-		elif nome == "Guilda":
-			parede = Color("#8a6a3a")
-			telha = Color("#6a3a14")
 		var no := Node3D.new()
 		raiz_mapa.add_child(no)
 		var mats_casa: Array = []
-		var mp := StandardMaterial3D.new()
-		mp.albedo_color = parede
-		mp.roughness = 0.9
-		mp.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		var mt := StandardMaterial3D.new()
-		mt.albedo_color = telha
-		mt.roughness = 0.8
-		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mats_casa.append(mp)
-		mats_casa.append(mt)
-		var pa := MeshInstance3D.new()
+		var tijolo: bool = nome == "Templo" or nome == "Ferreiro"
+		var reta := "Wall_UnevenBrick_Straight" if tijolo else "Wall_Plaster_Straight"
+		var porta := "Wall_UnevenBrick_Door_Round" if tijolo else "Wall_Plaster_Door_Round"
+		var janela := "Wall_UnevenBrick_Window_Wide_Round" if tijolo else "Wall_Plaster_Window_Wide_Flat"
+		var nx := maxi(2, int(round(w / 1.4)))
+		var nz := maxi(2, int(round(h / 1.4)))
+		var sx := w / (2.0 * nx)
+		var sz := h / (2.0 * nz)
+		var sy := 0.62
+		var mx := cx + w / 2.0
+		var mz := cy + h / 2.0
+		# miolo escuro (impede ver o céu pelas janelas)
+		var mio := MeshInstance3D.new()
 		var bm := BoxMesh.new()
-		bm.size = Vector3(w, 1.3, h)
-		pa.mesh = bm
-		pa.position = Vector3(cx + w / 2.0, 0.65, cy + h / 2.0)
-		pa.material_override = mp
-		no.add_child(pa)
-		var te := MeshInstance3D.new()
-		var pr := PrismMesh.new()
-		pr.size = Vector3(w + 0.5, 0.9, h + 0.5)
-		te.mesh = pr
-		te.position = Vector3(cx + w / 2.0, 1.3 + 0.45, cy + h / 2.0)
-		te.material_override = mt
-		no.add_child(te)
-		_caixa(no, Vector3(0.9, 1.0, 0.08), Vector3(cx + w / 2.0, 0.5, cy + h + 0.02), Color("#1c1008"))
-		for dx in [-1.3, 1.3]:
-			if absf(dx) < w / 2.0:
-				_caixa(no, Vector3(0.35, 0.35, 0.06), Vector3(cx + w / 2.0 + dx, 0.8, cy + h + 0.02), Color("#ffc060"), 1.6)
+		bm.size = Vector3(w - 0.3, 2.0, h - 0.3)
+		mio.mesh = bm
+		mio.position = Vector3(mx, 1.0, mz)
+		var mm := StandardMaterial3D.new()
+		mm.albedo_color = Color("#2a1c12")
+		mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mio.material_override = mm
+		mats_casa.append(mm)
+		no.add_child(mio)
+		var meio := nx / 2
+		for i in nx:
+			var px := cx + sx * (2.0 * i + 1.0)
+			# frente (sul, +z): porta no meio
+			var fr := porta if i == meio else (janela if (nome != "Sua casa" or i != 0) else reta)
+			_ponha(no, fr, Vector3(px, 0, cy + h), 0.0, Vector3(sx, sy, sx), mats_casa)
+			# fundo (norte)
+			_ponha(no, janela if i == meio else reta, Vector3(px, 0, cy), PI, Vector3(sx, sy, sx), mats_casa)
+		for j in nz:
+			var pz := cy + sz * (2.0 * j + 1.0)
+			_ponha(no, janela if j == nz / 2 else reta, Vector3(cx, 0, pz), -PI / 2.0, Vector3(sz, sy, sz), mats_casa)
+			_ponha(no, janela if j == nz / 2 else reta, Vector3(cx + w, 0, pz), PI / 2.0, Vector3(sz, sy, sz), mats_casa)
+		for k in [Vector2(cx, cy), Vector2(cx + w, cy), Vector2(cx, cy + h), Vector2(cx + w, cy + h)]:
+			_ponha(no, "Corner_Exterior_Brick" if tijolo else "Corner_Exterior_Wood", Vector3(k.x, 0, k.y), 0.0, Vector3(1.0, sy, 1.0), mats_casa)
+		# telhado: 6x6 tem ~8.2 x 8.0 e começa na altura das paredes
+		var tel := _ponha(no, "Roof_RoundTiles_6x6", Vector3(mx, 3.0 * sy, mz), 0.0, Vector3((w + 1.0) / 8.24, 0.42, (h + 1.0) / 8.0), mats_casa)
+		if tel != null and tijolo:
+			_ponha(no, "Prop_Chimney", Vector3(cx + w * 0.75, 3.0 * sy, cy + h * 0.35), 0.0, Vector3(0.5, 0.6, 0.5), mats_casa)
 		var et := _etiqueta(nome, 40, Color("#e8d9a8"))
-		et.position = Vector3(cx + w / 2.0, 2.5, cy + h * 0.5)
+		et.position = Vector3(mx, 3.4, mz)
 		no.add_child(et)
 		casas.append({"mats": mats_casa, "x": cx, "y": cy, "w": w, "h": h})
+		# caixotes / cerca na frente
+		if nome != "Templo" and nome != "Guilda":
+			_ponha(no, "Prop_Crate", Vector3(cx + w - 0.5, 0, cy + h + 0.6), 0.4, Vector3(0.45, 0.45, 0.45), mats_casa)
 
 func _montar_fogueira() -> void:
 	var f := Node3D.new()
