@@ -11,6 +11,8 @@ var servidor := false     # servidor dedicado (sem jogador local)
 var t_auto := 0.0
 var ja_falhou := false
 var buscando := false
+var t_viz := 0.0
+const RAIO_VISAO := 45.0   # em casas: só enviamos o que está perto de cada jogador
 const PORTA := 7777
 
 func _ready() -> void:
@@ -117,15 +119,50 @@ func _process(dt: float) -> void:
 		t_envio = 0.0
 		if modo == "host" and multiplayer.get_peers().size() > 0:
 			_enviar_monstros()
-		if servidor:
-			return
-		var P: Dictionary = jogo.P
-		sincronizar.rpc(str(jogo.conta.nome), str(P["cls"]), float(P["x"]), float(P["y"]), int(P["nivel"]), int(P["pv"]), bool(P.get("mov", false)), bool(P.get("def", false)), float(P.get("atq_t", 0.0)), jogo.seguro())
+		if modo == "cliente" and multiplayer.multiplayer_peer != null and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+			var P: Dictionary = jogo.P
+			sincronizar.rpc_id(1, str(jogo.conta.nome), str(P["cls"]), float(P["x"]), float(P["y"]), int(P["nivel"]), int(P["pv"]), bool(P.get("mov", false)), bool(P.get("def", false)), float(P.get("atq_t", 0.0)), jogo.seguro())
+	if modo == "host":
+		t_viz += dt
+		if t_viz >= 0.2:
+			t_viz = 0.0
+			_enviar_visao()
 
 @rpc("any_peer", "unreliable")
 func sincronizar(nome: String, cls: String, x: float, y: float, nivel: int, pv: int, mov: bool, def_: bool, atq: float, seg: bool) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	jogadores[id] = {"nome": nome.left(16), "cls": cls.left(12), "x": x, "y": y, "nivel": nivel, "pv": pv, "mov": mov, "def": def_, "atq": atq, "seg": seg}
+
+# anfitrião/servidor -> cada jogador: só os jogadores que estão perto dele
+func _enviar_visao() -> void:
+	var T := float(Data.T)
+	var todos := {}
+	for id in jogadores:
+		todos[id] = jogadores[id]
+	if not servidor and jogo.tela == "jogo":
+		var P: Dictionary = jogo.P
+		todos[1] = {"nome": str(jogo.conta.nome), "cls": str(P["cls"]), "x": float(P["x"]), "y": float(P["y"]), "nivel": int(P["nivel"]), "pv": int(P["pv"]), "mov": bool(P.get("mov", false)), "def": bool(P.get("def", false)), "atq": float(P.get("atq_t", 0.0)), "seg": jogo.seguro()}
+	for peer in multiplayer.get_peers():
+		if not jogadores.has(peer):
+			continue
+		var eu: Dictionary = jogadores[peer]
+		var lista: Array = []
+		for id in todos:
+			if id == peer:
+				continue
+			var o: Dictionary = todos[id]
+			if Vector2(float(o["x"]) - float(eu["x"]), float(o["y"]) - float(eu["y"])).length() <= T * RAIO_VISAO:
+				lista.append([id, o.get("nome", ""), o["cls"], o["x"], o["y"], o["nivel"], o["pv"], o["mov"], o["def"], o["atq"], o["seg"]])
+				if lista.size() >= 40:
+					break
+		ver_jogadores.rpc_id(peer, lista)
+
+@rpc("authority", "unreliable")
+func ver_jogadores(lista: Array) -> void:
+	var nj := {}
+	for e in lista:
+		nj[int(e[0])] = {"nome": str(e[1]), "cls": str(e[2]), "x": float(e[3]), "y": float(e[4]), "nivel": int(e[5]), "pv": int(e[6]), "mov": bool(e[7]), "def": bool(e[8]), "atq": float(e[9]), "seg": bool(e[10])}
+	jogadores = nj
 
 # ---------- mundo compartilhado (o anfitrião manda) ----------
 func sincronizar_mundo() -> void:
@@ -151,34 +188,49 @@ func mundo_inicial(seed_: int, regs: Array, mons: Array, mis, feitas: int, nos: 
 	jogo._log("🌐 Você entrou no mundo compartilhado.", "#7bed9f")
 
 func _enviar_monstros() -> void:
-	var a := PackedFloat32Array()
 	var agora := Time.get_ticks_msec()
-	for m in jogo.mons:
-		var rest := 0.0
-		if int(m["morto"]) != 0:
-			rest = maxf(1.0, float(int(m["morto"]) - agora))
-		a.append_array(PackedFloat32Array([float(m["x"]), float(m["y"]), float(m["hp"]), rest, 1.0 if m["aggro"] else 0.0, float(m.get("anim", 0.0)), float(m.get("atq_t", 0.0))]))
 	var n := -1
 	if jogo.mis != null:
 		n = int(jogo.mis["n"])
-	snap.rpc(a, n)
+	var lim2 := pow(float(Data.T) * RAIO_VISAO, 2.0)
+	for peer in multiplayer.get_peers():
+		if not jogadores.has(peer):
+			continue
+		var eu: Dictionary = jogadores[peer]
+		var ex := float(eu["x"])
+		var ey := float(eu["y"])
+		var a := PackedFloat32Array()
+		var i := 0
+		for m in jogo.mons:
+			var dx := float(m["x"]) - ex
+			var dy := float(m["y"]) - ey
+			if dx * dx + dy * dy <= lim2:
+				var rest := 0.0
+				if int(m["morto"]) != 0:
+					rest = maxf(1.0, float(int(m["morto"]) - agora))
+				a.append_array(PackedFloat32Array([float(i), float(m["x"]), float(m["y"]), float(m["hp"]), rest, 1.0 if m["aggro"] else 0.0, float(m.get("anim", 0.0)), float(m.get("atq_t", 0.0))]))
+			i += 1
+		snap.rpc_id(peer, a, n)
 
 @rpc("authority", "unreliable")
 func snap(a: PackedFloat32Array, mis_n: int) -> void:
 	var ms: Array = jogo.mons
 	var agora := Time.get_ticks_msec()
-	var n: int = mini(ms.size(), a.size() / 7)
-	for i in n:
-		var m: Dictionary = ms[i]
-		var o := i * 7
-		m["x"] = a[o]
-		m["y"] = a[o + 1]
-		m["hp"] = int(a[o + 2])
-		m["morto"] = 0 if a[o + 3] <= 0.0 else agora + int(a[o + 3])
-		m["aggro"] = a[o + 4] > 0.5
-		m["anim"] = a[o + 5]
-		if a[o + 6] > 0.0:
-			m["atq_t"] = a[o + 6]
+	var cnt: int = a.size() / 8
+	for k in cnt:
+		var o := k * 8
+		var idx := int(a[o])
+		if idx < 0 or idx >= ms.size():
+			continue
+		var m: Dictionary = ms[idx]
+		m["x"] = a[o + 1]
+		m["y"] = a[o + 2]
+		m["hp"] = int(a[o + 3])
+		m["morto"] = 0 if a[o + 4] <= 0.0 else agora + int(a[o + 4])
+		m["aggro"] = a[o + 5] > 0.5
+		m["anim"] = a[o + 6]
+		if a[o + 7] > 0.0:
+			m["atq_t"] = a[o + 7]
 	if jogo.mis != null and mis_n >= 0:
 		jogo.mis["n"] = mis_n
 
