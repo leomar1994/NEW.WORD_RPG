@@ -48,3 +48,8 @@ A versão web está em `index.html` na raiz. Em Settings > Pages escolha "Deploy
 - **Bruxo (necromante)**: Toque Sombrio, Drenar Vida, Erguer Esqueleto (aliados por 25 s, máx. 3), Nuvem Necrótica, Maldição (inimigos causam metade do dano), Explosão de Ossos e Legião dos Mortos. Poucos espaços de magia, mas recupera 1 ao matar um inimigo.
 - **Feiticeiro (natureza)**: escolhe 3 de 8 magias de vento, terra e plantas, buffs e debuffs (Rajada de Vento, Tornado, Lança de Pedra, Abalo da Terra, Espinhos, Esporos, Folhas Curativas, Pele de Casca). Só terá essas até o fim, mas ganham dados de dano com o nível; poucos espaços de magia.
 - Menu inicial: 1 Guerreiro, 2 Mago, 3 Ladino, 4 Clérigo, 5 Bruxo, 6 Feiticeiro, 7 Continuar.
+
+
+## Conta e salvamento no servidor
+Ao abrir o jogo aparece a tela de conta: **Entrar**, **Criar conta** (e-mail, nome do personagem único, senha de 8+ caracteres) ou **Jogar offline**.
+O progresso é salvo no servidor (Supabase, tabela `reinos_personagens`, protegida por RLS: cada jogador só lê/grava o próprio personagem) a cada 30 s e com F9. Ao entrar, o save do servidor vira o save local e "7) Continuar" o carrega. Se o projeto Supabase exigir confirmação de e-mail, confirme pelo link recebido antes de entrar.

@@ -232,7 +232,7 @@ func _draw() -> void:
 	# informações (canto superior esquerdo)
 	var rg: Dictionary = jogo.regiao_em(float(P["x"]) / Data.T, float(P["y"]) / Data.T)
 	var linhas: Array = ["%s · %s nv %d · ouro %d" % [P["cls"], "", P["nivel"], P["ouro"]], "CA %d · %s" % [jogo._ca(), rg["nome"] if not rg.is_empty() else "Vale Inicial"]]
-	linhas[0] = "%s nv %d · ouro %d" % [P["cls"], P["nivel"], P["ouro"]]
+	linhas[0] = "%s%s nv %d · ouro %d" % [(str(P.get("nome", "")) + " · ") if str(P.get("nome", "")) != "" else "", P["cls"], P["nivel"], P["ouro"]]
 	if jogo.seguro():
 		linhas.append("⛺ Local seguro (pode criar itens)")
 	if jogo.ajuste_on:

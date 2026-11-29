@@ -109,7 +109,17 @@ func _ready() -> void:
 	cl.add_child(minimapa)
 	minimapa.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	minimapa.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_mostrar_menu()
+	conta = Node.new()
+	conta.set_script(load("res://conta.gd"))
+	add_child(conta)
+	conta_ui = Control.new()
+	conta_ui.set_script(load("res://conta_ui.gd"))
+	conta_ui.set("conta", conta)
+	conta_ui.connect("pronto", _conta_pronta)
+	cl.add_child(conta_ui)
+	tela = "conta"
+	parado = true
+	dlgl.text = ""
 
 func _tex_radial(a0: float, a1: float, tam: int, cor_c: Color, cor_e: Color) -> GradientTexture2D:
 	var g := Gradient.new()
@@ -142,14 +152,37 @@ func cor(h: String) -> Color:
 	return Color(h)
 
 # ===================== MENU =====================
+var conta: Node
+var conta_ui: Control
+var online := false
 var menu_etapa := ""
 var menu_cls := ""
 var menu_fei: Array = []
 
+func _conta_pronta(on: bool) -> void:
+	online = on
+	if on:
+		arq_save = "user://reinos_%s.dat" % conta.uid.left(8)
+		var b: Dictionary = await conta.baixar()
+		if b.get("ok", false) and b.get("existe", false) and str(b["dados"]) != "":
+			var parsed = JSON.parse_string(str(b["dados"]))
+			if parsed != null:
+				var d = JSON.to_native(parsed)
+				if d is Dictionary and d.has("P"):
+					var f := FileAccess.open(arq_save, FileAccess.WRITE)
+					if f != null:
+						f.store_var(d)
+						f.close()
+	else:
+		arq_save = "user://reinos_save.dat"
+	conta_ui.queue_free()
+	conta_ui = null
+	_mostrar_menu()
+
 func _mostrar_menu() -> void:
 	tela = "menu"
 	parado = true
-	var cab := "⚔  REINOS DE PIXEL  (Godot)\nRPG de ação com regras de D&D 5e. Cada missão cumprida abre novas terras.\n\n"
+	var cab := "⚔  REINOS DE PIXEL  (Godot)\nRPG de ação com regras de D&D 5e. Cada missão cumprida abre novas terras.\n" + (("Conta: %s (%s) · progresso salvo no servidor\n\n" % [conta.nome, conta.email]) if online else "Modo offline (salvo só neste computador)\n\n")
 	if menu_etapa == "escola":
 		dlgl.text = cab + "Escola de magia do Mago:\n  1) Fogo (+INT +VIG)   2) Gelo (+INT +FÉ +RES)\n  3) Raio (+INT +DES)   4) Gravidade (+INT +MENTE)\n\n  Esc) voltar"
 	elif menu_etapa == "fei":
@@ -215,6 +248,7 @@ func _novo_jogo(cls: String, opt := {}) -> void:
 	P = {"cls": cls, "nivel": 1, "xp": 0, "ouro": 20, "x": VX * T + 16.0, "y": (VY + 1) * T * 1.0, "a": a, "pts": 0,
 		"pvmax": pv, "pv": pv, "cdA": 0.0, "cdF": 0.0, "slots": 2, "face": 1,
 		"inv": _inv_inicial(), "eq": {"arma": "", "corpo": "", "mochila": ""}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0, "def": false, "rumo": PI, "vel": 0.0, "cds": {}, "gri": [], "regen": 0.0, "sangria": 0.0, "surto": 0.0, "escudo": 0.0, "esq": 0.0, "bencao": 0.0, "veneno": 0, "furt_prox": false}
+	P["nome"] = conta.nome if online else ""
 	var arma_ini := {"Guerreiro": "espada_ferro", "Mago": "cajado_runico", "Ladino": "adaga_aco", "Clérigo": "maca_ferro", "Bruxo": "cajado_runico", "Feiticeiro": "cajado_runico"}
 	P["eq"]["arma"] = arma_ini[cls]
 	for ok in opt:
@@ -242,14 +276,14 @@ func _novo_jogo(cls: String, opt := {}) -> void:
 	_log("Controles: W anda, S recua, A/D giram o personagem e a câmera. Mouse: clique ataca/coleta, roda dá zoom. Dica: aperte E perto de árvores, minérios e ervas para coletar. Crie um Kit de Acampamento (bolsa > Criar) para descansar em terras distantes.", "#c9a24a")
 
 # ===================== SALVAR / CARREGAR =====================
-const ARQ_SAVE := "user://reinos_save.dat"
+var arq_save := "user://reinos_save.dat"
 var t_autosave := 0.0
 
 func _tem_save() -> bool:
-	return FileAccess.file_exists(ARQ_SAVE)
+	return FileAccess.file_exists(arq_save)
 
 func _info_save() -> Array:
-	var f := FileAccess.open(ARQ_SAVE, FileAccess.READ)
+	var f := FileAccess.open(arq_save, FileAccess.READ)
 	if f == null:
 		return ["", 0]
 	var d = f.get_var()
@@ -261,16 +295,21 @@ func _salvar(aviso := false) -> void:
 	if tela != "jogo" or P.is_empty():
 		return
 	var d := {"v": 1, "wseed": wseed, "regs": regs, "feitas": feitas, "mis": mis, "bau": bau, "P": P.duplicate(true)}
-	var f := FileAccess.open(ARQ_SAVE, FileAccess.WRITE)
+	var f := FileAccess.open(arq_save, FileAccess.WRITE)
 	if f == null:
 		return
 	f.store_var(d)
 	f.close()
-	if aviso:
+	if online and conta.logado():
+		var js := JSON.stringify(JSON.from_native(d))
+		var ok: bool = await conta.enviar(str(P["cls"]), int(P["nivel"]), js)
+		if aviso:
+			_log("☁ Salvo no servidor." if ok else "⚠ Não foi possível salvar no servidor (salvo só no computador).", "#7bed9f" if ok else "#ffb36b")
+	elif aviso:
 		_log("💾 Jogo salvo.", "#7bed9f")
 
 func _carregar() -> void:
-	var f := FileAccess.open(ARQ_SAVE, FileAccess.READ)
+	var f := FileAccess.open(arq_save, FileAccess.READ)
 	if f == null:
 		return
 	var d = f.get_var()
@@ -283,6 +322,7 @@ func _carregar() -> void:
 	mis = d["mis"]
 	bau = d["bau"]
 	P = d["P"]
+	P["nome"] = conta.nome if online else str(P.get("nome", ""))
 	P["cdA"] = 0.0
 	P["cdF"] = 0.0
 	P["atq_t"] = 0.0
@@ -2039,6 +2079,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if not (ev is InputEventKey) or not ev.pressed or ev.echo:
 		return
 	var k: int = ev.keycode
+	if tela == "conta":
+		return
 	if tela == "menu":
 		_menu_tecla(k)
 		return
