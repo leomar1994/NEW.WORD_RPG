@@ -646,30 +646,30 @@ func _chamas_particulas(pai: Node3D) -> void:
 	mt.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mt.billboard_keep_scale = true
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.5, 0.5)
+	qm.size = Vector2(0.32, 0.32)
 	qm.material = mt
 	var cores := Gradient.new()
-	cores.set_color(0, Color(1.0, 0.95, 0.5, 0.9))
-	cores.add_point(0.4, Color(1.0, 0.5, 0.1, 0.8))
-	cores.set_color(1, Color(0.5, 0.08, 0.02, 0.0))
+	cores.set_color(0, Color(1.0, 0.9, 0.4, 0.55))
+	cores.add_point(0.4, Color(1.0, 0.45, 0.08, 0.4))
+	cores.set_color(1, Color(0.4, 0.06, 0.02, 0.0))
 	var curva := Curve.new()
 	curva.add_point(Vector2(0, 0.7))
 	curva.add_point(Vector2(0.3, 1.0))
 	curva.add_point(Vector2(1, 0.1))
 	var chama := CPUParticles3D.new()
-	chama.amount = 48
+	chama.amount = 36
 	chama.lifetime = 0.9
 	chama.mesh = qm
 	chama.position = Vector3(0, 0.18, 0)
 	chama.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	chama.emission_sphere_radius = 0.22
+	chama.emission_sphere_radius = 0.2
 	chama.direction = Vector3(0, 1, 0)
-	chama.spread = 14.0
+	chama.spread = 22.0
 	chama.gravity = Vector3(0, 0.6, 0)
-	chama.initial_velocity_min = 0.5
-	chama.initial_velocity_max = 1.1
-	chama.scale_amount_min = 0.8
-	chama.scale_amount_max = 1.5
+	chama.initial_velocity_min = 0.35
+	chama.initial_velocity_max = 0.9
+	chama.scale_amount_min = 0.6
+	chama.scale_amount_max = 1.3
 	chama.scale_amount_curve = curva
 	chama.color_ramp = cores
 	chama.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
