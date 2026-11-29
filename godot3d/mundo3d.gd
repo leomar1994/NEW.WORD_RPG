@@ -1074,7 +1074,7 @@ func _tingir(no: Node3D, slug: String, tinte: Color = Color(1, 1, 1)) -> void:
 				nm.emission_texture = nm.albedo_texture
 				nm.emission_energy_multiplier = 0.45
 			if tinte != Color(1, 1, 1) and nm.albedo_texture == null:
-				nm.albedo_color = tinte.lightened(0.25)
+				nm.albedo_color = tinte.darkened(0.3)
 			nm.rim_enabled = true
 			nm.rim = 0.2
 			nm.rim_tint = 0.5
@@ -1142,7 +1142,7 @@ func _monstro_modelo(id: String, M: Dictionary) -> Node3D:
 	var ext := _modelo_glb(cam_mx, 1.3) if ResourceLoader.exists(cam_mx) else null
 	var base_id := "lobo" if id.begins_with("lobo") else id
 	if ext == null and ResourceLoader.exists("res://modelos/mon_%s.fbx" % base_id):
-		ext = _modelo_glb("res://modelos/mon_%s.fbx" % base_id, 1.0 if base_id == "lobo" else 1.3)
+		ext = _modelo_glb("res://modelos/mon_%s.fbx" % base_id, 1.2 if base_id == "lobo" else 1.3)
 	if ext == null:
 		ext = _modelo_glb("res://modelos/mon_%s.glb" % id, 1.3)
 	if ext != null:
