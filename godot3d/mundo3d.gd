@@ -702,6 +702,21 @@ func _anim_fbx(inst: Node) -> AnimationPlayer:
 	return ap
 
 # Espada na mão direita e escudo no antebraço esquerdo (o personagem genérico do Mixamo não traz armas).
+func _peca_escudo(pai: Node3D, malha: Mesh, tam: Vector3, mat: Material, pos: Vector3, rot: Vector3) -> void:
+	if malha is BoxMesh:
+		(malha as BoxMesh).size = tam
+	elif malha is PrismMesh:
+		(malha as PrismMesh).size = tam
+	elif malha is SphereMesh:
+		(malha as SphereMesh).radius = tam.x * 0.5
+		(malha as SphereMesh).height = tam.y
+	var mi := MeshInstance3D.new()
+	mi.mesh = malha
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation = rot
+	pai.add_child(mi)
+
 func _armar_mixamo(envo: Node3D) -> void:
 	var sks := envo.find_children("*", "Skeleton3D", true, false)
 	if sks.is_empty():
@@ -711,7 +726,7 @@ func _armar_mixamo(envo: Node3D) -> void:
 	var u: float = float(envo.get_meta("u", 100.0))
 	var aco := StandardMaterial3D.new()
 	aco.albedo_color = Color(0.78, 0.8, 0.85)
-	aco.metallic = 0.6
+	aco.metallic = 0.2
 	aco.roughness = 0.35
 	var couro := StandardMaterial3D.new()
 	couro.albedo_color = Color(0.3, 0.18, 0.1)
@@ -746,16 +761,36 @@ func _armar_mixamo(envo: Node3D) -> void:
 		# o nó do escudo segue a posição do antebraço, mas a orientação fica presa à do herói (disco sempre em pé)
 		var escudo := Node3D.new()
 		bb.add_child(escudo)
-		var disco := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.28
-		cm.bottom_radius = 0.28
-		cm.height = 0.05
-		disco.mesh = cm
-		disco.material_override = escudo_m
-		disco.rotation = Vector3(PI / 2.0, 0, 0)
-		disco.position = Vector3(0, 0, 0.1)
-		escudo.add_child(disco)
+		var placa := Node3D.new()
+		placa.position = Vector3(0, 0, 0.1)
+		escudo.add_child(placa)
+		var aco_e := StandardMaterial3D.new()
+		aco_e.albedo_color = Color(0.62, 0.66, 0.74)
+		aco_e.metallic = 0.15
+		aco_e.roughness = 0.55
+		var borda_m := StandardMaterial3D.new()
+		borda_m.albedo_color = Color(0.4, 0.42, 0.48)
+		borda_m.metallic = 0.15
+		borda_m.roughness = 0.6
+		var listra_m := StandardMaterial3D.new()
+		listra_m.albedo_color = Color(0.65, 0.12, 0.1)
+		listra_m.roughness = 0.6
+		var ouro_m := StandardMaterial3D.new()
+		ouro_m.albedo_color = Color(0.85, 0.68, 0.2)
+		ouro_m.metallic = 0.2
+		ouro_m.roughness = 0.35
+		# borda de aço (atrás) e corpo do escudo: parte de cima retangular + ponta triangular
+		_peca_escudo(placa, BoxMesh.new(), Vector3(0.5, 0.36, 0.05), borda_m, Vector3(0, 0.14, -0.012), Vector3.ZERO)
+		_peca_escudo(placa, PrismMesh.new(), Vector3(0.5, 0.36, 0.05), borda_m, Vector3(0, -0.22, -0.012), Vector3(0, 0, PI))
+		_peca_escudo(placa, BoxMesh.new(), Vector3(0.44, 0.34, 0.05), aco_e, Vector3(0, 0.14, 0.004), Vector3.ZERO)
+		_peca_escudo(placa, PrismMesh.new(), Vector3(0.44, 0.32, 0.05), aco_e, Vector3(0, -0.2, 0.004), Vector3(0, 0, PI))
+		# listra vertical vermelha e botão central dourado
+		_peca_escudo(placa, BoxMesh.new(), Vector3(0.07, 0.56, 0.012), listra_m, Vector3(0, -0.02, 0.034), Vector3.ZERO)
+		_peca_escudo(placa, SphereMesh.new(), Vector3(0.14, 0.14, 0.07), ouro_m, Vector3(0, 0.1, 0.045), Vector3.ZERO)
+		# alças de couro atrás do escudo, abraçando o antebraço
+		_peca_escudo(placa, BoxMesh.new(), Vector3(0.13, 0.045, 0.1), couro, Vector3(0, 0.1, -0.06), Vector3.ZERO)
+		_peca_escudo(placa, BoxMesh.new(), Vector3(0.13, 0.045, 0.1), couro, Vector3(0, -0.08, -0.06), Vector3.ZERO)
+		_peca_escudo(placa, BoxMesh.new(), Vector3(0.025, 0.2, 0.025), couro, Vector3(0, 0.01, -0.1), Vector3.ZERO)
 		envo.set_meta("escudo", escudo)
 		envo.set_meta("esc_sk", sk)
 		envo.set_meta("esc_bf", be)
