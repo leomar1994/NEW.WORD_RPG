@@ -732,7 +732,15 @@ func _humano(corpo: Color, pele: Color, perna: Color, comp_robe: bool) -> Node3D
 	return r
 
 # Ajusta o material do modelo importado: mantém a textura original e reduz o brilho.
-func _tingir(no: Node3D, cor: Color) -> void:
+func _tingir(no: Node3D, slug: String) -> void:
+	var base_tex: Texture2D = null
+	var norm_tex: Texture2D = null
+	var cb := "res://modelos/heroi_%s_base.jpg" % slug
+	var cn := "res://modelos/heroi_%s_normal.png" % slug
+	if ResourceLoader.exists(cb):
+		base_tex = load(cb)
+	if ResourceLoader.exists(cn):
+		norm_tex = load(cn)
 	for mi in no.get_meta("meshes", []):
 		var m: MeshInstance3D = mi
 		for s in m.mesh.get_surface_count():
@@ -742,21 +750,26 @@ func _tingir(no: Node3D, cor: Color) -> void:
 				nm = (base as StandardMaterial3D).duplicate() as StandardMaterial3D
 			else:
 				nm = StandardMaterial3D.new()
-			print("Material do heroi: textura=", nm.albedo_texture != null)
-			nm.albedo_color = Color(0.72, 0.72, 0.72)   # mantém as cores da textura, só tira o excesso de brilho
+			print("Material do heroi: textura do glb=", nm.albedo_texture != null, " | textura de reserva=", base_tex != null)
+			if nm.albedo_texture == null and base_tex != null:
+				nm.albedo_texture = base_tex
+			if nm.normal_texture == null and norm_tex != null:
+				nm.normal_enabled = true
+				nm.normal_texture = norm_tex
+			nm.albedo_color = Color(0.85, 0.85, 0.85)
 			nm.metallic = 0.0
 			nm.metallic_specular = 0.3
 			nm.roughness = 0.85
-			nm.rim_enabled = true      # contorno de luz, destaca a silhueta como nos jogos sombrios
+			nm.emission_enabled = false
+			nm.rim_enabled = true
 			nm.rim = 0.2
 			nm.rim_tint = 0.5
-			nm.emission_enabled = false
 			m.set_surface_override_material(s, nm)
 
 func _heroi_modelo(cls: String) -> Node3D:
 	var ext := _modelo_glb("res://modelos/heroi_%s.glb" % _slug(cls), 1.7)
 	if ext != null:
-		_tingir(ext, Color(Data.CLASSES[cls]["cor"]))
+		_tingir(ext, _slug(cls))
 		return ext
 	var c: Dictionary = Data.CLASSES[cls]
 	var cor := Color(c["cor"])
