@@ -1442,6 +1442,11 @@ func _criar_monstro(i: int, m: Dictionary) -> Dictionary:
 	var barra := _barra(0.9 * g)
 	barra.position = Vector3(0, 1.75 * g, 0)
 	raiz.add_child(barra)
+	var rot := _etiqueta(str(M["n"]), 30, Color("#fff2c8"))
+	rot.name = "rot"
+	rot.position = Vector3(0, 0.2, 0)
+	rot.render_priority = 3
+	barra.add_child(rot)
 	var marca := _caixa(raiz, Vector3(0.14, 0.14, 0.14), Vector3(0, 2.1 * g, 0), Color("#f1c40f"), 2.5)
 	marca.rotation = Vector3(0.6, 0.6, 0)
 	marca.visible = false
@@ -1476,6 +1481,8 @@ func _monstro_pose(reg: Dictionary, m: Dictionary, mp: Vector2, pp: Vector2, dt:
 	corpo.position.y = 0.0
 	barra.visible = true
 	_barra_set(barra, float(m["hp"]) / float(M["hp"]))
+	var rot_l: Label3D = barra.get_node("rot")
+	rot_l.text = "%s  %d/%d" % [M["n"], maxi(0, int(m["hp"])), int(M["hp"])]
 	var mis = jogo.mis
 	marca.visible = mis != null and mis["alvo"] == id
 	marca.position.y = 2.1 * g + sin(tk * 3.0) * 0.08
