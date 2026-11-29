@@ -754,9 +754,12 @@ func _armar_mixamo(envo: Node3D) -> void:
 		disco.mesh = cm
 		disco.material_override = escudo_m
 		disco.rotation = Vector3(PI / 2.0, 0, 0)
-		disco.position = Vector3(0, 0.08, 0.2)
+		disco.position = Vector3(0, 0, 0.1)
 		escudo.add_child(disco)
 		envo.set_meta("escudo", escudo)
+		envo.set_meta("esc_sk", sk)
+		envo.set_meta("esc_bf", be)
+		envo.set_meta("esc_bh", _osso(sk, "lefthand"))
 
 func _osso(sk: Skeleton3D, suf: String) -> int:
 	for i in sk.get_bone_count():
@@ -1187,7 +1190,14 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 		if heroi.has_meta("ap"):
 			var esc: Node3D = heroi.get_meta("escudo", null)
 			if esc != null and esc.is_inside_tree():
-				esc.global_transform = Transform3D(heroi.global_transform.basis.orthonormalized(), esc.global_position)
+				var esk: Skeleton3D = heroi.get_meta("esc_sk")
+				var bf: int = heroi.get_meta("esc_bf")
+				var bh: int = heroi.get_meta("esc_bh")
+				var pos_esc: Vector3 = esc.global_position
+				if bh >= 0:
+					# meio do antebraço (entre cotovelo e mão)
+					pos_esc = esk.to_global((esk.get_bone_global_pose(bf).origin + esk.get_bone_global_pose(bh).origin) * 0.5)
+				esc.global_transform = Transform3D(heroi.global_transform.basis.orthonormalized(), pos_esc)
 			heroi.position.y = 0.0
 			heroi.rotation.x = 0.0
 			heroi.rotation.z = 0.0
