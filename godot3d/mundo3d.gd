@@ -577,7 +577,10 @@ func _remotos_atualizar() -> void:
 	var rd = jogo.rede
 	if rd == null:
 		return
-	var js: Dictionary = rd.jogadores
+	var js: Dictionary = rd.jogadores.duplicate()
+	if jogo.ao_vivo != null:
+		for oid in jogo.ao_vivo.outros:
+			js["o_" + str(oid)] = jogo.ao_vivo.outros[oid]
 	for id in js.keys():
 		var j: Dictionary = js[id]
 		if not remotos.has(id):
@@ -589,7 +592,8 @@ func _remotos_atualizar() -> void:
 				_cil(corpo, 0.22, 0.25, 1.4, Vector3(0, 0.7, 0), Color("#4a90d9"))
 				_esf(corpo, 0.2, Vector3(0, 1.55, 0), Color("#d9b48a"))
 			no.add_child(corpo)
-			var et := _etiqueta("Jogador %s · %s" % [str(id), str(j["cls"])], 32, Color("#9ad8ff"))
+			var rot := ("%s · %s nv %d" % [str(j["nome"]), str(j["cls"]), int(j["nivel"])]) if j.has("nome") else ("Jogador %s · %s" % [str(id), str(j["cls"])])
+			var et := _etiqueta(rot, 32, Color("#9ad8ff"))
 			et.position = Vector3(0, 2.2, 0)
 			no.add_child(et)
 			remotos[id] = {"no": no, "corpo": corpo}

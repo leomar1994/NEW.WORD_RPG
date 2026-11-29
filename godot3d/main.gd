@@ -113,6 +113,12 @@ func _ready() -> void:
 	conta = Node.new()
 	conta.set_script(load("res://conta.gd"))
 	add_child(conta)
+	ao_vivo = Node.new()
+	ao_vivo.set_script(load("res://ao_vivo.gd"))
+	ao_vivo.set("jogo", self)
+	ao_vivo.set("conta", conta)
+	ao_vivo.name = "AoVivo"
+	add_child(ao_vivo)
 	conta_ui = Control.new()
 	conta_ui.set_script(load("res://conta_ui.gd"))
 	conta_ui.set("conta", conta)
@@ -154,6 +160,9 @@ func cor(h: String) -> Color:
 
 # ===================== MENU =====================
 var conta: Node
+var ao_vivo: Node
+var digitando := false
+var chat_le: LineEdit = null
 var conta_ui: Control
 var online := false
 var menu_aviso := ""
@@ -310,6 +319,34 @@ func _menu_tecla(k: int) -> void:
 		_mostrar_menu()
 	elif k == KEY_7 and _tem_save() and not online:
 		_carregar()
+
+func _chat_abrir() -> void:
+	if chat_le == null:
+		chat_le = LineEdit.new()
+		chat_le.position = Vector2(8, 308)
+		chat_le.custom_minimum_size = Vector2(440, 28)
+		chat_le.size = Vector2(440, 28)
+		chat_le.max_length = 120
+		chat_le.placeholder_text = "Chat: digite e aperte Enter (Esc cancela)"
+		chat_le.text_submitted.connect(_chat_enviar)
+		chat_le.gui_input.connect(func(ev):
+			if ev is InputEventKey and ev.pressed and ev.keycode == KEY_ESCAPE:
+				_chat_fechar())
+		dlgl.get_parent().add_child(chat_le)
+	chat_le.text = ""
+	chat_le.visible = true
+	digitando = true
+	chat_le.grab_focus()
+
+func _chat_enviar(t: String) -> void:
+	ao_vivo.enviar_chat(t)
+	_chat_fechar()
+
+func _chat_fechar() -> void:
+	digitando = false
+	if chat_le != null:
+		chat_le.visible = false
+		chat_le.release_focus()
 
 func _novo_jogo(cls: String, opt := {}) -> void:
 	var tn := Time.get_ticks_msec()
@@ -2164,6 +2201,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if tela == "menu":
 		_menu_tecla(k)
 		return
+	if (k == KEY_ENTER or k == KEY_KP_ENTER) and tela == "jogo" and dlg == "" and ao_vivo.estado == "ok":
+		_chat_abrir()
+		return
 	if dlg != "":
 		_dialogo_tecla(k)
 		return
@@ -2291,7 +2331,7 @@ func _process(dt: float) -> void:
 	P["def"] = dlg == "" and P["pv"] > 0 and not sobre_bolsa and Input.is_key_pressed(KEY_SHIFT)
 	P["mov"] = false
 	P["vel"] = 0.0
-	if dlg == "" and P["pv"] > 0:
+	if dlg == "" and P["pv"] > 0 and not digitando:
 		# W anda, S recua, A/D andam de lado. A câmera só gira arrastando com o botão direito do mouse.
 		var gira := 0.0
 		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): gira += 1.0
