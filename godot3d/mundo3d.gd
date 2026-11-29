@@ -1751,8 +1751,22 @@ func _monstro_pose(reg: Dictionary, m: Dictionary, mp: Vector2, pp: Vector2, dt:
 	var lung := float(m.get("atq_t", 0.0))
 	var frente := Vector3(sin(corpo.rotation.y), 0, cos(corpo.rotation.y))
 	corpo.position = frente * sin(lung / 0.22 * PI) * 0.35 * g
+	# velocidade real do monstro (tiles/s): a animação de andar acompanha o passo, sem deslizar
+	var spd_t := 0.0
+	if reg.has("mp0") and dt > 0.0:
+		spd_t = mp.distance_to(reg["mp0"]) / dt
+	reg["mp0"] = mp
+	reg["spd"] = lerpf(float(reg.get("spd", 0.0)), spd_t, clampf(dt * 8.0, 0.0, 1.0))
 	if corpo.has_meta("glb"):
 		_anim_glb(corpo, "atacar" if lung > 0.0 else ("andar" if movendo else "idle"))
+		if lung <= 0.0 and movendo and corpo.has_meta("ap"):
+			var apm = corpo.get_meta("ap")
+			if apm != null:
+				(apm as AnimationPlayer).speed_scale = clampf(float(reg["spd"]) / 1.4, 0.5, 3.5)
+		elif not movendo and corpo.has_meta("ap"):
+			var api = corpo.get_meta("ap")
+			if api != null:
+				(api as AnimationPlayer).speed_scale = 1.0
 	elif forma == "quad":
 		for i in 4:
 			var l: Node3D = corpo.get_node("l%d" % i)
