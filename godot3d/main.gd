@@ -38,6 +38,7 @@ var hudc: Control
 var alvo_atual = null
 var mira := Vector2.ZERO        # posição do mouse no chão (em pixels do jogo)
 var ignora_clique := 0
+var mouse_livre := false         # Esc solta o mouse da janela (para alcançar o editor ou outros programas)
 var bolsa := false              # inventário aberto
 var zoom := 13.0                # distância da câmera (roda do mouse, + e -)
 var ABAS := ["Bolsa", "Equip.", "Criar", "Baú"]
@@ -988,14 +989,19 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_0: _usar_slot(9)
 		KEY_E: _falar()
 		KEY_I, KEY_B: bolsa = not bolsa
-		KEY_ESCAPE: bolsa = false
+		KEY_ESCAPE:
+			if bolsa:
+				bolsa = false
+			else:
+				mouse_livre = not mouse_livre
+				_log("Mouse solto da janela (Esc de novo para prender)." if mouse_livre else "Mouse preso na janela.", "#f1c40f")
 		KEY_MINUS, KEY_KP_SUBTRACT: zoom = clampf(zoom + 1.5, 6.0, 26.0)
 		KEY_EQUAL, KEY_KP_ADD: zoom = clampf(zoom - 1.5, 6.0, 26.0)
 		KEY_M: minimapa.set("grande", not minimapa.get("grande"))
 
 func _process(dt: float) -> void:
 	# mantém o mouse dentro da janela durante o jogo (senão o clique cai fora e o ataque falha)
-	var quer := Input.MOUSE_MODE_CONFINED if (tela == "jogo" and get_window().has_focus()) else Input.MOUSE_MODE_VISIBLE
+	var quer := Input.MOUSE_MODE_CONFINED if (tela == "jogo" and get_window().has_focus() and not mouse_livre) else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != quer:
 		Input.mouse_mode = quer
 	if tela != "jogo":
