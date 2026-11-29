@@ -1465,6 +1465,8 @@ func _process(dt: float) -> void:
 	_camera(pp)
 	_heroi_atualizar(pp, dt)
 	_monstros_atualizar(pp, dt)
+	_recursos_atualizar(pp)
+	_camp_atualizar()
 	_npcs_atualizar()
 	_casas_atualizar(pp, dt)
 	_vitrine_atualizar()
@@ -1524,6 +1526,10 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 	if atq > 0.0 and al != null:
 		var dv := Vector2(float(al["x"]), float(al["y"])) / float(T) - pp
 		heroi_yaw = atan2(dv.x, dv.y)
+	if jogo.colh != null:
+		var cn: Dictionary = jogo.colh["no"]
+		var dc := Vector2(float(cn["x"]), float(cn["y"])) / float(T) - pp
+		heroi_yaw = atan2(dc.x, dc.y)
 	heroi.position = Vector3(pp.x, 0, pp.y)
 	_virar(heroi, heroi_yaw, dt, 14.0)
 	var mov: bool = P["mov"]
@@ -1787,3 +1793,150 @@ func _efeitos() -> void:
 			mm.set_instance_color(i, pt["c"])
 		else:
 			mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
+
+
+# ===================== RECURSOS COLETÁVEIS =====================
+var rnos: Dictionary = {}
+
+func _recurso_modelo(n: Dictionary) -> Node3D:
+	var raiz := Node3D.new()
+	var corpo := Node3D.new()
+	corpo.name = "corpo"
+	raiz.add_child(corpo)
+	var h: int = (int(float(n["x"])) * 7 + int(float(n["y"])) * 13) & 255
+	var tp: String = n["tipo"]
+	var bio: String = n["bioma"]
+	if tp == "arvore":
+		var folha := Color("#3f8a3a")
+		if bio == "neve":
+			folha = Color("#dce9ef")
+		elif bio == "pantano":
+			folha = Color("#4c6b3a")
+		elif bio == "sombria":
+			folha = Color("#1f4a2a")
+		var esc := 0.9 + float(h % 5) * 0.1
+		_cil(corpo, 0.14 * esc, 0.2 * esc, 1.3 * esc, Vector3(0, 0.65 * esc, 0), Color("#6b4a2a"))
+		_cil(corpo, 0.0, 0.85 * esc, 1.3 * esc, Vector3(0, 1.6 * esc, 0), folha)
+		_cil(corpo, 0.0, 0.62 * esc, 1.0 * esc, Vector3(0, 2.2 * esc, 0), folha.lightened(0.1))
+	elif tp == "minerio":
+		var rocha := Color("#7a7a82") if bio != "vulcao" else Color("#3a2a2a")
+		var cris := Color("#ffb347") if bio != "neve" else Color("#9fe3ff")
+		var e1 := _esf(corpo, 0.55, Vector3(0, 0.3, 0), rocha)
+		e1.scale = Vector3(1.2, 0.8, 1.0)
+		var e2 := _esf(corpo, 0.35, Vector3(0.45, 0.2, 0.2), rocha.darkened(0.15))
+		e2.scale = Vector3(1, 0.8, 1)
+		for q in 3:
+			var c := _caixa(corpo, Vector3(0.12, 0.35, 0.12), Vector3(-0.2 + q * 0.22, 0.7, 0.05 * q), cris, 1.6)
+			c.rotation = Vector3(0.3 * q - 0.3, 0.5 * q, 0.25)
+	elif tp == "cacto":
+		var verde := Color("#4f8f4a")
+		_cil(corpo, 0.16, 0.18, 1.3, Vector3(0, 0.65, 0), verde)
+		var b1 := _cil(corpo, 0.1, 0.1, 0.5, Vector3(0.3, 0.8, 0), verde)
+		b1.rotation.z = 0.0
+		_cil(corpo, 0.1, 0.1, 0.35, Vector3(0.3, 0.55, 0), verde)
+		_cil(corpo, 0.1, 0.1, 0.5, Vector3(-0.28, 0.95, 0), verde)
+		_esf(corpo, 0.07, Vector3(0, 1.35, 0), Color("#ff6fa5"), 0.4)
+	elif tp == "tesouro":
+		var osso := Color("#e8e0c8")
+		for q in 5:
+			var b := _caixa(corpo, Vector3(0.55, 0.08, 0.1), Vector3(-0.2 + q * 0.1, 0.06 + q * 0.03, -0.2 + q * 0.12), osso)
+			b.rotation.y = 0.6 * q
+		_esf(corpo, 0.2, Vector3(0.15, 0.2, 0.1), osso)
+		_caixa(corpo, Vector3(0.28, 0.2, 0.2), Vector3(-0.35, 0.12, 0.25), Color("#b8860b"), 0.8)
+	else:
+		for q in 5:
+			var g := _esf(corpo, 0.2, Vector3(cos(q * 1.3) * 0.28, 0.15, sin(q * 1.3) * 0.28), Color("#4aa04a"))
+			g.scale = Vector3(1, 1.2, 1)
+		_esf(corpo, 0.07, Vector3(0.1, 0.35, 0.05), Color("#e84a5f"), 0.5)
+		_esf(corpo, 0.07, Vector3(-0.15, 0.3, -0.1), Color("#e84a5f"), 0.5)
+	var rot := _etiqueta("", 30, Color("#fff2c8"))
+	rot.name = "rot"
+	rot.position = Vector3(0, 2.0, 0)
+	rot.visible = false
+	raiz.add_child(rot)
+	return raiz
+
+func _recursos_atualizar(pp: Vector2) -> void:
+	var nos: Array = jogo.nos
+	var agora := Time.get_ticks_msec() / 1000.0
+	for i in nos.size():
+		var n: Dictionary = nos[i]
+		var np := Vector2(float(n["x"]), float(n["y"])) / float(T)
+		var dist := np.distance_to(pp)
+		var reg = rnos.get(i)
+		if reg != null and not is_same(reg["ref"], n):
+			(reg["no"] as Node3D).queue_free()
+			rnos.erase(i)
+			reg = null
+		if reg == null:
+			if dist > 24.0:
+				continue
+			var no := _recurso_modelo(n)
+			no.position = Vector3(np.x, 0, np.y)
+			no.rotation.y = float(i) * 1.7
+			add_child(no)
+			reg = {"ref": n, "no": no}
+			rnos[i] = reg
+		elif dist > 30.0:
+			(reg["no"] as Node3D).queue_free()
+			rnos.erase(i)
+			continue
+		var no3: Node3D = reg["no"]
+		var corpo: Node3D = no3.get_node("corpo")
+		var vivo: bool = n["vivo"]
+		corpo.visible = vivo
+		var sh: float = float(n["shake"])
+		corpo.rotation.z = sin(agora * 55.0) * sh * 0.25 if sh > 0.0 else 0.0
+		var rot: Label3D = no3.get_node("rot")
+		var R: Dictionary = Data.RECURSOS[n["tipo"]]
+		var colh = jogo.colh
+		if vivo and dist < 2.2:
+			rot.visible = true
+			if colh != null and is_same(colh["no"], n):
+				rot.text = "%s... %d%%" % [R["verbo"], int(float(colh["t"]) / float(colh["dur"]) * 100.0)]
+			else:
+				rot.text = "E · %s %s" % [R["verbo"], R["n"]]
+		else:
+			rot.visible = false
+
+# ===================== ACAMPAMENTO =====================
+var camp_no: Node3D = null
+
+func _camp_atualizar() -> void:
+	var c = jogo.camp
+	if c == null:
+		if camp_no != null:
+			camp_no.queue_free()
+			camp_no = null
+		return
+	if camp_no == null:
+		camp_no = Node3D.new()
+		camp_no.position = Vector3(float(c["x"]) / float(T), 0, float(c["y"]) / float(T))
+		add_child(camp_no)
+		var prisma := PrismMesh.new()
+		prisma.size = Vector3(2.6, 1.7, 2.4)
+		var tenda := _mi(camp_no, prisma, Vector3(-1.4, 0.85, -0.6), Color("#cdbb8f"))
+		tenda.rotation.y = 0.5
+		var porta := _caixa(camp_no, Vector3(0.7, 0.9, 0.05), Vector3(-1.05, 0.45, 0.45), Color("#2a1c12"))
+		porta.rotation.y = 0.5
+		_cil(camp_no, 0.35, 0.4, 0.12, Vector3(0.9, 0.06, 0.5), Color("#5a4a3a"))
+		for q in 3:
+			var tr := _cil(camp_no, 0.05, 0.05, 0.7, Vector3(0.9, 0.2, 0.5), Color("#4a3320"))
+			tr.rotation = Vector3(PI / 2.0, q * 1.05, 0.5)
+		var fogo := Node3D.new()
+		fogo.position = Vector3(0.9, 0, 0.5)
+		camp_no.add_child(fogo)
+		_chamas_particulas(fogo)
+		var luz := OmniLight3D.new()
+		luz.omni_range = 7.0
+		luz.light_color = Color(1.0, 0.6, 0.25)
+		luz.light_energy = 1.8
+		luz.position = Vector3(0.9, 1.0, 0.5)
+		camp_no.add_child(luz)
+		var anel := TorusMesh.new()
+		anel.inner_radius = Data.R_CAMP - 0.08
+		anel.outer_radius = Data.R_CAMP
+		var ar := _mi(camp_no, anel, Vector3(0, 0.05, 0), Color("#7bed9f"), 0.8)
+		ar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var resta: float = (float(c["fim"]) - Time.get_ticks_msec()) / 1000.0
+	camp_no.visible = resta > 0.0 and (resta > 30.0 or int(resta * 3.0) % 2 == 0)

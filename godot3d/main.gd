@@ -13,6 +13,10 @@ var wseed := 1
 var mapa: Array = []
 var regs: Array = []          # regiões liberadas: {k, nome, bioma, desc}
 var mons: Array = []
+var nos: Array = []          # recursos coletáveis
+var colh = null              # coleta em andamento
+var camp = null              # acampamento temporário {x,y,fim,aviso}
+var t_camp := 0.0
 var mis = null                # missão atual
 var feitas := 0
 
@@ -156,6 +160,7 @@ func _novo_jogo(cls: String) -> void:
 	feitas = 0
 	_gerar_mapa()
 	_povoar_inicial()
+	_povoar_recursos_inicial()
 	mis = _missao_local()
 	_spawn_missao(mis)
 	tela = "jogo"
@@ -163,6 +168,7 @@ func _novo_jogo(cls: String) -> void:
 	dlgl.text = ""
 	print("[tempo] novo jogo (gerar mapa e monstros): ", Time.get_ticks_msec() - tn, " ms")
 	_log("Bem-vindo! A Guilda (porta de baixo da vila) tem uma missão. Cada missão cumprida abre novas terras.", "#f1c40f")
+	_log("Dica: aperte E perto de árvores, minérios e ervas para coletar. Crie um Kit de Acampamento (bolsa > Criar) para descansar em terras distantes.", "#c9a24a")
 
 # ===================== SALVAR / CARREGAR =====================
 const ARQ_SAVE := "user://reinos_save.dat"
@@ -217,8 +223,12 @@ func _carregar() -> void:
 	bscroll = 0
 	_gerar_mapa()
 	_povoar_inicial()
+	_povoar_recursos_inicial()
 	for r in regs:
 		_povoar_regiao(r)
+	for k in Data.OBJ:
+		if not P["inv"].has(k):
+			P["inv"][k] = 0
 	if mis != null:
 		_spawn_missao(mis)
 	tela = "jogo"
@@ -301,13 +311,13 @@ func solido(tx: int, ty: int) -> bool:
 	var t: int = mapa[ty][tx]
 	return t == 1 or t == 2 or t == 6 or not acessivel(tx, ty)
 
-func _ponto_livre(cx: float, cy: float, r: float):
+func _ponto_livre(cx: float, cy: float, r: float, dmin := 27.0):
 	for i in 400:
 		var a := randf() * TAU
 		var d := sqrt(randf()) * r
 		var x := int(round(cx + cos(a) * d))
 		var y := int(round(cy + sin(a) * d))
-		if x > 1 and y > 1 and x < MW - 2 and y < MH - 2 and not solido(x, y) and mapa[y][x] != 4 and Vector2(x - VX, y - VY).length() > 27:
+		if x > 1 and y > 1 and x < MW - 2 and y < MH - 2 and not solido(x, y) and mapa[y][x] != 4 and Vector2(x - VX, y - VY).length() > dmin:
 			return Vector2(x, y)
 	return null
 
@@ -333,6 +343,27 @@ func _povoar_inicial() -> void:
 			pool = pool.slice(0, 2)
 		mons.append(_novo_mon(pool.pick_random(), p))
 		n += 1
+
+func _povoar_recursos(cx: float, cy: float, r: float, bioma: String, n: int, dmin: float) -> void:
+	var lista: Array = Data.BIOMA_REC[bioma]
+	for i in n:
+		var p = _ponto_livre(cx, cy, r, dmin)
+		if p == null:
+			continue
+		var tp: String = lista[randi() % lista.size()]
+		var pos := (p as Vector2) * T + Vector2(16, 16)
+		nos.append({"tipo": tp, "bioma": bioma, "x": pos.x, "y": pos.y, "vivo": true, "resp": 0, "shake": 0.0})
+
+func _povoar_recursos_inicial() -> void:
+	nos = []
+	colh = null
+	_povoar_recursos(VX, VY, Data.R_INI - 2, "vale", 70, 22.0)
+	for r in regs:
+		_povoar_recursos_reg(r)
+
+func _povoar_recursos_reg(reg: Dictionary) -> void:
+	var c: Vector2 = Vector2(VX, VY) + Data.SLOTS[int(reg["k"])]
+	_povoar_recursos(c.x, c.y, Data.R_REG - 3, String(reg["bioma"]), 26, 0.0)
 
 func _povoar_regiao(reg: Dictionary) -> void:
 	var c: Vector2 = Vector2(VX, VY) + Data.SLOTS[int(reg["k"])]
@@ -408,6 +439,7 @@ func _concluir_missao() -> void:
 		var reg := {"k": _slot_livre(), "nome": m["nova"]["nome"], "bioma": m["nova"]["bioma"], "desc": m["nova"]["desc"]}
 		regs.append(reg)
 		_povoar_regiao(reg)
+		_povoar_recursos_reg(reg)
 		_log("🗺 O mundo se expande: %s (%s) foi revelada!" % [reg["nome"], Data.BIOMAS[reg["bioma"]]], "#74b9ff")
 	mis = _missao_local()
 	_spawn_missao(mis)
@@ -705,7 +737,7 @@ func _pode_criar(r: Dictionary) -> bool:
 func _criar(i: int) -> void:
 	var r: Dictionary = Data.RECEITAS[i]
 	if not seguro():
-		_log("Para criar, fique perto da fogueira da vila.", "#e74c3c")
+		_log("Para criar, fique na vila ou dentro de um acampamento.", "#e74c3c")
 		return
 	if not _pode_criar(r):
 		_log("Faltam materiais.", "#e74c3c")
@@ -862,6 +894,9 @@ func _pocao(chave: String) -> void:
 	if int(P["inv"][chave]) <= 0:
 		_log("Você não tem %s." % Data.OBJ[chave]["n"], "#e74c3c")
 		return
+	if chave == "acampamento":
+		_montar_acampamento()
+		return
 	P["inv"][chave] -= 1
 	if chave == "energia":
 		P["slots"] = _slots_max()
@@ -877,6 +912,96 @@ func _pocao(chave: String) -> void:
 	P["pv"] = min(int(P["pvmax"]), int(P["pv"]) + h)
 	_flutuar(Vector2(P["x"], P["y"] - 20), "+%d" % h, "#2ecc71")
 	_log("🧪 %s: +%d PV" % [Data.OBJ[chave]["n"], h], "#2ecc71")
+
+# ===================== COLETA E ACAMPAMENTO =====================
+func _no_perto():
+	var melhor = null
+	var bd := T * 2.0
+	for n in nos:
+		if not n["vivo"]:
+			continue
+		var d := Vector2(n["x"] - P["x"], n["y"] - P["y"]).length()
+		if d < bd:
+			bd = d
+			melhor = n
+	return melhor
+
+func _iniciar_coleta() -> bool:
+	if colh != null:
+		return true
+	var n = _no_perto()
+	if n == null:
+		return false
+	var R: Dictionary = Data.RECURSOS[n["tipo"]]
+	colh = {"no": n, "t": 0.0, "dur": float(R["t"]), "golpe": 0.0}
+	P["face"] = 1 if n["x"] > P["x"] else -1
+	_log("⛏ %s: %s... (fique parado)" % [R["verbo"], R["n"]], "#f39c12")
+	return true
+
+func _coleta_tick(dt: float) -> void:
+	if colh == null:
+		return
+	var n: Dictionary = colh["no"]
+	if P["mov"] or P["dano_t"] > 0.0 or P["pv"] <= 0 or not n["vivo"] or dlg != "" or bolsa:
+		colh = null
+		return
+	colh["t"] += dt
+	colh["golpe"] -= dt
+	if colh["golpe"] <= 0.0:
+		colh["golpe"] = 0.5
+		P["atq_t"] = 0.4
+		n["shake"] = 0.3
+		som.tocar("golpe", -9.0)
+		var cc := Color(0.45, 0.3, 0.15) if n["tipo"] == "arvore" else Color(0.6, 0.6, 0.62)
+		_sangue(Vector2(n["x"], n["y"]), 3, cc)
+	if colh["t"] >= colh["dur"]:
+		var R: Dictionary = Data.RECURSOS[n["tipo"]]
+		var q := randi_range(int(R["q"][0]), int(R["q"][1]))
+		var it: String = R["item"]
+		if _dar(it, q):
+			_log("🎒 Coletou: %s ×%d" % [Data.OBJ[it]["n"], q], "#f39c12")
+			_flutuar(Vector2(n["x"], n["y"] - 24), "+%d %s" % [q, Data.OBJ[it]["n"]], "#f1c40f")
+		else:
+			_log("Bolsa cheia! Não coube %s." % Data.OBJ[it]["n"], "#e74c3c")
+		if R.has("ouro"):
+			var o := randi_range(int(R["ouro"][0]), int(R["ouro"][1]))
+			P["ouro"] += o
+			_log("💰 Achou %d de ouro entre os restos." % o, "#f1c40f")
+			if randf() < 0.5 and _dar("pano", 1):
+				_log("🎒 Coletou: Pano ×1", "#f39c12")
+		som.tocar("moeda", -6.0)
+		n["vivo"] = false
+		n["resp"] = Time.get_ticks_msec() + int(float(R["resp"]) * 1000.0)
+		colh = null
+
+func _montar_acampamento() -> void:
+	if Vector2(P["x"] - VX * T, P["y"] - VY * T).length() < T * (Data.R_VILA + 2.0):
+		_log("Dentro da vila já é seguro: o acampamento serve para terras distantes.", "#f39c12")
+		return
+	P["inv"]["acampamento"] -= 1
+	camp = {"x": float(P["x"]), "y": float(P["y"] + T * 0.6), "fim": Time.get_ticks_msec() + int(Data.T_CAMP * 1000.0), "aviso": false}
+	for m in mons:
+		m["aggro"] = false
+	som.tocar("pocao")
+	_log("⛺ Acampamento montado! Você está a salvo por %d minutos. Descanse, crie itens e se recupere." % int(Data.T_CAMP / 60.0), "#7bed9f")
+
+func _camp_tick(dt: float) -> void:
+	if camp == null:
+		return
+	var agora := Time.get_ticks_msec()
+	if agora > int(camp["fim"]):
+		camp = null
+		_log("⛺ O acampamento desmontou. Fique atento!", "#e67e22")
+		return
+	if not camp["aviso"] and int(camp["fim"]) - agora < 30000:
+		camp["aviso"] = true
+		_log("⛺ O acampamento some em 30 segundos.", "#e67e22")
+	if seguro() and Vector2(P["x"] - camp["x"], P["y"] - camp["y"]).length() < T * Data.R_CAMP:
+		t_camp += dt
+		if t_camp > 6.0:
+			t_camp = 0.0
+			if int(P["slots"]) < _slots_max():
+				P["slots"] += 1
 
 func _monstro_ataca(m: Dictionary) -> void:
 	var M: Dictionary = Data.MON[m["id"]]
@@ -1002,6 +1127,8 @@ func _falar() -> void:
 		aba = 3
 		bscroll = 0
 		return
+	if _iniciar_coleta():
+		return
 	if Vector2(P["x"] - (VX + 11) * T, P["y"] - (VY + 7.7) * T).length() < T * 2:
 		P["pv"] = P["pvmax"]
 		P["slots"] = _slots_max()
@@ -1072,6 +1199,8 @@ func _livre(x: float, y: float) -> bool:
 
 func seguro() -> bool:
 	var p := Vector2(P["x"], P["y"])
+	if camp != null and p.distance_to(Vector2(camp["x"], camp["y"])) < T * Data.R_CAMP:
+		return true
 	return p.distance_to(Vector2(VX * T, VY * T)) < T * Data.R_VILA
 
 func _unhandled_input(ev: InputEvent) -> void:
@@ -1120,6 +1249,16 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_9: _usar_slot(8)
 		KEY_0: _usar_slot(9)
 		KEY_E: _falar()
+		KEY_F6:
+			# atalho de teste: vai até o recurso vivo mais próximo (ciclando) e ganha um Kit de Acampamento
+			var alvos: Array = nos.filter(func(n): return n["vivo"])
+			if not alvos.is_empty():
+				var n2: Dictionary = alvos[randi() % alvos.size()]
+				P["x"] = float(n2["x"]) - T * 1.2
+				P["y"] = float(n2["y"])
+				P["inv"]["acampamento"] += 1
+				P["barra"][4] = "acampamento"
+				_log("🧪 Teste: teleportado até %s." % Data.RECURSOS[n2["tipo"]]["n"], "#a29bfe")
 		KEY_Q: ajuste_on = not ajuste_on
 		KEY_R:
 			if ajuste_on:
@@ -1210,6 +1349,12 @@ func _process(dt: float) -> void:
 		P["slots"] = _slots_max()
 	var agora := Time.get_ticks_msec()
 	var pp := Vector2(P["x"], P["y"])
+	_coleta_tick(dt)
+	_camp_tick(dt)
+	for rn in nos:
+		rn["shake"] = maxf(0.0, float(rn["shake"]) - dt)
+		if not rn["vivo"] and agora > int(rn["resp"]):
+			rn["vivo"] = true
 	if rede.modo == "cliente":
 		for m in mons:
 			m["flash"] = max(0.0, float(m.get("flash", 0.0)) - dt)
@@ -1240,7 +1385,7 @@ func _process(dt: float) -> void:
 			if int(rj["pv"]) <= 0:
 				continue
 			var rp := Vector2(rj["x"], rj["y"])
-			if rp.distance_to(Vector2(VX * T, VY * T)) < T * Data.R_VILA:
+			if bool(rj.get("seg", false)):
 				continue
 			var rd := mp.distance_to(rp)
 			if rd < d:

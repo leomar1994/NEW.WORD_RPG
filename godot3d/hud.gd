@@ -113,6 +113,10 @@ func _icone(id: String, r: Rect2) -> void:
 			_poli([P.call(0.3, 0.12), P.call(0.7, 0.12), P.call(0.92, 0.28), P.call(0.78, 0.45), P.call(0.74, 0.9), P.call(0.26, 0.9), P.call(0.22, 0.45), P.call(0.08, 0.28)], cor2)
 			draw_line(P.call(0.5, 0.2), P.call(0.5, 0.88), cor2.darkened(0.35), 1.5)
 			draw_arc(P.call(0.5, 0.12), w * 0.12, 0, PI, 8, cor2.darkened(0.4), 2.0)
+		"acampamento":
+			_poli([P.call(0.5, 0.12), P.call(0.9, 0.85), P.call(0.1, 0.85)], Color("#cdbb8f"))
+			_poli([P.call(0.5, 0.45), P.call(0.65, 0.85), P.call(0.35, 0.85)], Color("#2a1c12"))
+			draw_line(P.call(0.05, 0.86), P.call(0.95, 0.86), Color("#5a4a3a"), 2.0)
 		"mochila_pequena", "mochila_media", "mochila_grande":
 			var esc := 0.8 if id == "mochila_pequena" else (0.92 if id == "mochila_media" else 1.0)
 			var cor3 := Color("#7a4a2a") if id != "mochila_grande" else Color("#4a6a3a")

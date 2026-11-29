@@ -51,7 +51,7 @@ func entrar() -> void:
 func _entrou(id: int) -> void:
 	jogo._log("🌐 Jogador %d entrou." % id, "#7bed9f")
 	if modo == "host":
-		mundo_inicial.rpc_id(id, jogo.wseed, jogo.regs, jogo.mons, jogo.mis, jogo.feitas)
+		mundo_inicial.rpc_id(id, jogo.wseed, jogo.regs, jogo.mons, jogo.mis, jogo.feitas, jogo.nos)
 
 func _saiu(id: int) -> void:
 	jogadores.erase(id)
@@ -66,26 +66,28 @@ func _process(dt: float) -> void:
 		if modo == "host" and multiplayer.get_peers().size() > 0:
 			_enviar_monstros()
 		var P: Dictionary = jogo.P
-		sincronizar.rpc(str(P["cls"]), float(P["x"]), float(P["y"]), int(P["nivel"]), int(P["pv"]), bool(P.get("mov", false)), bool(P.get("def", false)), float(P.get("atq_t", 0.0)))
+		sincronizar.rpc(str(P["cls"]), float(P["x"]), float(P["y"]), int(P["nivel"]), int(P["pv"]), bool(P.get("mov", false)), bool(P.get("def", false)), float(P.get("atq_t", 0.0)), jogo.seguro())
 
 @rpc("any_peer", "unreliable")
-func sincronizar(cls: String, x: float, y: float, nivel: int, pv: int, mov: bool, def_: bool, atq: float) -> void:
+func sincronizar(cls: String, x: float, y: float, nivel: int, pv: int, mov: bool, def_: bool, atq: float, seg: bool) -> void:
 	var id := multiplayer.get_remote_sender_id()
-	jogadores[id] = {"cls": cls, "x": x, "y": y, "nivel": nivel, "pv": pv, "mov": mov, "def": def_, "atq": atq}
+	jogadores[id] = {"cls": cls, "x": x, "y": y, "nivel": nivel, "pv": pv, "mov": mov, "def": def_, "atq": atq, "seg": seg}
 
 # ---------- mundo compartilhado (o anfitrião manda) ----------
 func sincronizar_mundo() -> void:
 	if modo == "host":
 		for id in multiplayer.get_peers():
-			mundo_inicial.rpc_id(id, jogo.wseed, jogo.regs, jogo.mons, jogo.mis, jogo.feitas)
+			mundo_inicial.rpc_id(id, jogo.wseed, jogo.regs, jogo.mons, jogo.mis, jogo.feitas, jogo.nos)
 
 @rpc("authority", "reliable")
-func mundo_inicial(seed_: int, regs: Array, mons: Array, mis, feitas: int) -> void:
+func mundo_inicial(seed_: int, regs: Array, mons: Array, mis, feitas: int, nos: Array) -> void:
 	if jogo.tela != "jogo":
 		return
 	jogo.wseed = seed_
 	jogo.regs = regs
 	jogo.mons = mons
+	jogo.nos = nos
+	jogo.colh = null
 	jogo.mis = mis
 	jogo.feitas = feitas
 	jogo._gerar_mapa()
