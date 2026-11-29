@@ -44,6 +44,9 @@ func _icone(id: String, r: Rect2) -> void:
 	var P := func(x: float, y: float) -> Vector2: return Vector2(p.x + w * x, p.y + h * y)
 	var contorno := Color(0, 0, 0, 0.7)
 	match id:
+		"hab", "per":
+			draw_circle(P.call(0.5, 0.5), w * 0.42, Color("#3a2a5a"))
+			draw_arc(P.call(0.5, 0.5), w * 0.42, 0, TAU, 24, Color("#b8923a"), 2.0)
 		"pocao", "grande", "energia":
 			var liq := Color("#d02a2a")
 			if id == "grande":
@@ -189,6 +192,17 @@ func _draw() -> void:
 		var e: String = barra[i]
 		if e == "hab":
 			_slot(r, tecla, "✦", float(P["cdF"]), float(c["cd"]), true)
+		elif e.begins_with("hab:"):
+			var HB: Dictionary = Data.HAB.get(e.substr(4), {})
+			var cdm := float(HB.get("cd", 1.0))
+			var cdv := float(P["cds"].get(e.substr(4), 0.0))
+			var sl := int(HB.get("slots", 0))
+			_slot(r, tecla, "", cdv, cdm, sl == 0 or int(P["slots"]) >= sl)
+			_icone("hab", Rect2(r.position + Vector2(6, 8), Vector2(32, 32)))
+			var ini := String(HB.get("n", "?")).substr(0, 2).to_upper()
+			draw_string(f, Vector2(r.position.x, r.position.y + 31), ini, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 16, Color("#ffd166"))
+			if sl > 0:
+				draw_string(f, Vector2(r.position.x, r.end.y - 3), "◆%d" % sl, HORIZONTAL_ALIGNMENT_RIGHT, w - 3, 11, Color("#74b9ff"))
 		elif e != "":
 			var q: int = int(P["inv"][e])
 			_slot(r, tecla, "", 0.0, 1.0, q > 0)
@@ -263,6 +277,8 @@ func _bolsa() -> void:
 		dica = "Clique em um item equipado para guardá-lo na bolsa"
 	elif jogo.aba == 2:
 		dica = "Criar exige estar na vila ou num acampamento"
+	elif jogo.aba == 4:
+		dica = "Passe o mouse numa habilidade e aperte 1–9/0 para pôr no atalho"
 	else:
 		dica = "Clique: guardar 1 · Botão direito: pegar 1 · Shift: tudo"
 	if jogo.aba == 3 and not jogo.bau_perto():

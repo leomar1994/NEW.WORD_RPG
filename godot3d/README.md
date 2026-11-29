@@ -31,3 +31,7 @@ A versão web está em `index.html` na raiz. Em Settings > Pages escolha "Deploy
 - **W** anda para a frente, **S** recua, **A / D** giram o personagem e a câmera acompanha por trás.
 - **Mouse:** clique esquerdo ataca (ou coleta um recurso perto), botão direito/Shift defende, roda = zoom. O mouse não move mais a câmera nem mira: o personagem ataca o inimigo à sua frente.
 - A velocidade da animação de caminhar acompanha a velocidade real (ajuste `ANDAR_ESCALA` em `mundo3d.gd` se os pés deslizarem).
+
+## Skills (D&D 5e)
+- **Habilidades de classe por nível** (aba *Skills* da bolsa): Guerreiro (Surto de Ação, Segundo Fôlego, Ataque Extra), Mago (Mísseis Mágicos, Escudo Arcano, Raio Relâmpago), Ladino (Esquiva Astuta, Passo Sombrio, Lâmina Envenenada), Clérigo (Chama Sagrada, Bênção, Luz Sagrada). Entram sozinhas na barra 1–0 ao subir de nível; para reposicionar, passe o mouse na habilidade com a bolsa aberta e aperte 1–9/0. Usam espaços de magia e recarga.
+- **Perícias** (d20 + atributo + proficiência da classe): Atletismo/Sobrevivência/Percepção (+1 na coleta), Acrobacia (reduz dano à metade), Furtividade e Intimidação (monstros não notam ou hesitam), Medicina/Arcanismo (poções criadas podem render +1).

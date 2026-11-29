@@ -172,3 +172,38 @@ const BIOMA_REC := {
 }
 const R_CAMP := 4.5
 const T_CAMP := 240.0
+
+# ===== habilidades de classe (ganhas por nível; vão para a barra 1-9/0) =====
+# slots = espaços de magia gastos, cd = recarga (s), passiva = sempre ativa
+const HAB := {
+	"surto": {"n": "Surto de Ação", "cls": "Guerreiro", "nv": 2, "slots": 0, "cd": 30.0, "ic": "⚡", "d": "6 s atacando 3x mais rápido."},
+	"segundo_folego": {"n": "Segundo Fôlego", "cls": "Guerreiro", "nv": 3, "slots": 0, "cd": 40.0, "ic": "💨", "d": "Cura 1d10 + nível."},
+	"ataque_extra": {"n": "Ataque Extra", "cls": "Guerreiro", "nv": 5, "slots": 0, "cd": 0.0, "ic": "⚔", "passiva": true, "d": "Passiva: o ataque básico acerta duas vezes."},
+	"misseis": {"n": "Mísseis Mágicos", "cls": "Mago", "nv": 2, "slots": 1, "cd": 1.5, "ic": "✨", "d": "3 dardos que sempre acertam (1d4+1 cada)."},
+	"escudo_arcano": {"n": "Escudo Arcano", "cls": "Mago", "nv": 3, "slots": 1, "cd": 12.0, "ic": "🛡", "d": "+5 de CA por 8 s."},
+	"relampago": {"n": "Raio Relâmpago", "cls": "Mago", "nv": 5, "slots": 2, "cd": 6.0, "ic": "🌩", "d": "3d8 em linha (7 tiles) à frente."},
+	"esquiva": {"n": "Esquiva Astuta", "cls": "Ladino", "nv": 2, "slots": 0, "cd": 20.0, "ic": "🌀", "d": "5 s: ataques contra você rolam 2x (pior resultado)."},
+	"passo_sombrio": {"n": "Passo Sombrio", "cls": "Ladino", "nv": 3, "slots": 0, "cd": 10.0, "ic": "👣", "d": "Salta 5 tiles à frente; o próximo golpe é furtivo."},
+	"lamina_veneno": {"n": "Lâmina Envenenada", "cls": "Ladino", "nv": 5, "slots": 0, "cd": 25.0, "ic": "☠", "d": "Os próximos 5 golpes causam +1d6."},
+	"chama_sagrada": {"n": "Chama Sagrada", "cls": "Clérigo", "nv": 2, "slots": 0, "cd": 1.5, "ic": "🔥", "d": "Truque: 1d8 radiante, sem teste de CA (alcance 7)."},
+	"bencao": {"n": "Bênção", "cls": "Clérigo", "nv": 3, "slots": 1, "cd": 20.0, "ic": "🙏", "d": "15 s: +1d4 nas jogadas de ataque."},
+	"luz_sagrada": {"n": "Luz Sagrada", "cls": "Clérigo", "nv": 5, "slots": 2, "cd": 8.0, "ic": "☀", "d": "2d8 radiante a quem está a 3 tiles; cura 1d6."},
+}
+
+# ===== perícias do D&D: d20 + modificador do atributo (+ proficiência) =====
+const PERICIAS := {
+	"atletismo": ["Atletismo", "for", "Árvores e minérios: pode render +1 (CD 12)."],
+	"acrobacia": ["Acrobacia", "des", "Ao ser atingido: pode reduzir o dano à metade (CD 18)."],
+	"furtividade": ["Furtividade", "des", "Monstros podem não notar você (vs Percepção deles)."],
+	"percepcao": ["Percepção", "sab", "Ossadas e tesouros: +1 e chance de gema (CD 12)."],
+	"sobrevivencia": ["Sobrevivência", "sab", "Ervas e cactos: pode render +1 (CD 10)."],
+	"intimidacao": ["Intimidação", "car", "Monstros hesitam antes do 1º ataque (CD 12)."],
+	"arcanismo": ["Arcanismo", "int", "Criar Poção de Energia: pode render +1 (CD 12)."],
+	"medicina": ["Medicina", "sab", "Criar poções de cura: pode render +1 (CD 12)."],
+}
+const CLASSE_PER := {
+	"Guerreiro": ["atletismo", "intimidacao", "sobrevivencia"],
+	"Mago": ["arcanismo", "medicina", "percepcao"],
+	"Ladino": ["furtividade", "acrobacia", "percepcao", "intimidacao"],
+	"Clérigo": ["medicina", "percepcao", "intimidacao"],
+}

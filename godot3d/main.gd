@@ -50,7 +50,7 @@ var aj := {"ra": -0.9, "rf": -1.5, "rz": 0.0, "ry": 1.5}
 var mouse_livre := false         # Esc solta o mouse da janela (para alcançar o editor ou outros programas)
 var bolsa := false              # inventário aberto
 var zoom := 13.0                # distância da câmera (roda do mouse, + e -)
-var ABAS := ["Bolsa", "Equip.", "Criar", "Baú"]
+var ABAS := ["Bolsa", "Equip.", "Criar", "Baú", "Skills"]
 var aba := 0
 var bscroll := 0
 var bau := {}
@@ -151,7 +151,7 @@ func _novo_jogo(cls: String) -> void:
 	var pv: int = int(c["pv"]) + Data.modv(int(a["con"]))
 	P = {"cls": cls, "nivel": 1, "xp": 0, "ouro": 20, "x": VX * T + 16.0, "y": (VY + 1) * T * 1.0, "a": a,
 		"pvmax": pv, "pv": pv, "cdA": 0.0, "cdF": 0.0, "slots": 2, "face": 1,
-		"inv": _inv_inicial(), "eq": {"arma": "", "corpo": "", "mochila": ""}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0, "def": false, "rumo": PI, "vel": 0.0}
+		"inv": _inv_inicial(), "eq": {"arma": "", "corpo": "", "mochila": ""}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0, "def": false, "rumo": PI, "vel": 0.0, "cds": {}, "surto": 0.0, "escudo": 0.0, "esq": 0.0, "bencao": 0.0, "veneno": 0, "furt_prox": false}
 	bau = {}
 	aba = 0
 	bscroll = 0
@@ -161,6 +161,7 @@ func _novo_jogo(cls: String) -> void:
 	_gerar_mapa()
 	_povoar_inicial()
 	_povoar_recursos_inicial()
+	_hab_auto()
 	mis = _missao_local()
 	_spawn_missao(mis)
 	tela = "jogo"
@@ -219,6 +220,12 @@ func _carregar() -> void:
 	P["def"] = false
 	P["rumo"] = float(P.get("rumo", PI))
 	P["vel"] = 0.0
+	for kk in ["cds"]:
+		P[kk] = {}
+	for kk in ["surto", "escudo", "esq", "bencao"]:
+		P[kk] = 0.0
+	P["veneno"] = 0
+	P["furt_prox"] = false
 	if int(P["pv"]) <= 0:
 		P["pv"] = int(P["pvmax"])
 	aba = 0
@@ -231,6 +238,7 @@ func _carregar() -> void:
 	for k in Data.OBJ:
 		if not P["inv"].has(k):
 			P["inv"][k] = 0
+	_hab_auto()
 	if mis != null:
 		_spawn_missao(mis)
 	tela = "jogo"
@@ -460,6 +468,7 @@ func _subir_nivel() -> void:
 		_log("⭐ Nível %d! PV máx +%d" % [P["nivel"], g], "#f1c40f")
 		narr.narrar("nivel", "O herói (%s) alcançou o nível %d." % [P["cls"], P["nivel"]])
 		_flutuar(Vector2(P["x"], P["y"] - 30), "NÍVEL %d" % P["nivel"], "#f1c40f")
+		_hab_auto(true)
 
 func _slots_max() -> int:
 	return 2 + floori(int(P["nivel"]) / 2.0)
@@ -468,7 +477,7 @@ func _prof() -> int:
 	return 2 + floori((int(P["nivel"]) - 1) / 4.0)
 
 func _ca() -> int:
-	return int(Data.CLASSES[P["cls"]]["ca"]) + (1 if P["casa"] else 0) + _bonus_ca()
+	return int(Data.CLASSES[P["cls"]]["ca"]) + (1 if P["casa"] else 0) + _bonus_ca() + (5 if float(P.get("escudo", 0.0)) > 0.0 else 0)
 
 # ===================== COMBATE =====================
 func _perto(raio: float):
@@ -488,6 +497,8 @@ func _atacar(m: Dictionary, esp := "") -> void:
 	var M: Dictionary = Data.MON[m["id"]]
 	var dado := randi_range(1, 20)
 	var bonus: int = _prof() + Data.modv(int(P["a"][c["mira"]]))
+	if float(P.get("bencao", 0.0)) > 0.0:
+		bonus += Data.dados(1, 4)
 	var tot := dado + bonus
 	var crit := dado == 20
 	var ok := crit or (dado != 1 and tot >= int(M["ca"]))
@@ -507,8 +518,12 @@ func _atacar(m: Dictionary, esp := "") -> void:
 	if P["cls"] == "Ladino":
 		if esp == "furtivo":
 			dm += Data.dados(3, 6)
-		elif not estava_alerta:
+		elif not estava_alerta or P.get("furt_prox", false):
 			dm += Data.dados(1, 6)
+		P["furt_prox"] = false
+	if int(P.get("veneno", 0)) > 0:
+		P["veneno"] -= 1
+		dm += Data.dados(1, 6)
 	dm += _bonus_dano()
 	dm = max(1, dm)
 	_log("🎲 %d+%d=%d vs CA %d — %s%d de dano" % [dado, bonus, tot, M["ca"], "CRÍTICO! " if crit else "", dm], "#f1c40f" if crit else "#ffffff")
@@ -592,7 +607,7 @@ func _usar_q() -> void:
 		return
 	var c: Dictionary = Data.CLASSES[P["cls"]]
 	var m = _perto_mira(float(c["alc"]) + 0.4)
-	P["cdA"] = 0.6
+	P["cdA"] = 0.2 if float(P.get("surto", 0.0)) > 0.0 else 0.6
 	if m == null and _no_perto() != null:
 		P["cdA"] = 0.0
 		_iniciar_coleta()
@@ -608,6 +623,8 @@ func _usar_q() -> void:
 	if c["mira"] == "int":
 		_projetil(Vector2(P["x"], P["y"]), Vector2(m["x"], m["y"]), Color("#ff9a3a"))
 	_atacar(m)
+	if P["cls"] == "Guerreiro" and int(P["nivel"]) >= 5 and m["hp"] > 0 and m["morto"] == 0:
+		_atacar(m)
 
 func _usar_f() -> void:
 	if parado or P["cdF"] > 0 or P["pv"] <= 0:
@@ -657,12 +674,14 @@ func _usar_slot(i: int) -> void:
 		var it := _bolsa_item_em(get_viewport().get_mouse_position())
 		if it != "":
 			P["barra"][i] = it
-			_log("Colocou %s no atalho %d." % [Data.OBJ[it]["n"], (i + 1) % 10], "#f1c40f")
+			_log("Colocou %s no atalho %d." % [_nome_slot(it), (i + 1) % 10], "#f1c40f")
 		return
 	var b: Array = P["barra"]
 	var e: String = b[i]
 	if e == "hab":
 		_usar_f()
+	elif e.begins_with("hab:"):
+		_usar_hab(e.substr(4))
 	elif e != "":
 		_pocao(e)
 
@@ -754,8 +773,11 @@ func _criar(i: int) -> void:
 	for k in r["i"]:
 		P["inv"][k] -= int(r["i"][k])
 	P["inv"][r["r"]] += 1
+	var per_c := "medicina" if r["r"] in ["pocao", "grande"] else ("arcanismo" if r["r"] == "energia" else "")
+	if per_c != "" and _teste(per_c, 12)["ok"]:
+		P["inv"][r["r"]] += 1
 	if carga() > capacidade() and carga() > antes:
-		P["inv"][r["r"]] -= 1
+		P["inv"][r["r"]] = max(0, int(P["inv"][r["r"]]) - (2 if per_c != "" and P["inv"][r["r"]] > 1 else 1))
 		for k in r["i"]:
 			P["inv"][k] += int(r["i"][k])
 		_log("Sem espaço na bolsa para o item criado.", "#e74c3c")
@@ -830,6 +852,8 @@ func bolsa_linhas() -> Array:
 			var q: int = int(P["inv"][k])
 			if q > 0:
 				out.append({"k": k, "id": k, "t": Data.OBJ[k]["n"], "s": _desc(k), "r": "×%d" % q, "ok": true})
+	elif aba == 4:
+		out = _linhas_skills()
 	elif aba == 1:
 		var nomes := {"arma": "Arma", "corpo": "Armadura", "mochila": "Mochila"}
 		for s in ["arma", "corpo", "mochila"]:
@@ -857,7 +881,7 @@ func bolsa_linhas() -> Array:
 
 # Consumível sob o mouse na aba Bolsa (para pôr no atalho 1–9/0).
 func _bolsa_item_em(pos: Vector2) -> String:
-	if aba != 0:
+	if aba != 0 and aba != 4:
 		return ""
 	var ls := bolsa_linhas()
 	for i in bolsa_visiveis():
@@ -866,6 +890,10 @@ func _bolsa_item_em(pos: Vector2) -> String:
 			break
 		if bolsa_linha(i).has_point(pos):
 			var k: String = ls[idx]["k"]
+			if aba == 4:
+				if k.begins_with("hab") and ls[idx]["ok"] and not Data.HAB.get(k.substr(4), {}).get("passiva", false):
+					return k
+				return ""
 			if Data.OBJ[k]["t"] == "consumo":
 				return k
 	return ""
@@ -894,6 +922,11 @@ func _bolsa_clique(pos: Vector2, btn: int, shift: bool) -> void:
 			_desequipar(l["k"])
 		elif aba == 2:
 			_criar(int(l["k"]))
+		elif aba == 4:
+			if String(l["k"]).begins_with("hab:"):
+				_usar_hab(String(l["k"]).substr(4))
+			elif l["k"] == "hab":
+				_usar_f()
 		else:
 			_bau_mover(l["k"], btn == MOUSE_BUTTON_LEFT, shift)
 		return
@@ -922,6 +955,200 @@ func _pocao(chave: String) -> void:
 	P["pv"] = min(int(P["pvmax"]), int(P["pv"]) + h)
 	_flutuar(Vector2(P["x"], P["y"] - 20), "+%d" % h, "#2ecc71")
 	_log("🧪 %s: +%d PV" % [Data.OBJ[chave]["n"], h], "#2ecc71")
+
+# ===================== HABILIDADES DE CLASSE E PERÍCIAS =====================
+func _nome_slot(k: String) -> String:
+	if k == "hab":
+		return String(Data.CLASSES[P["cls"]]["f"]).split(" (")[0]
+	if k.begins_with("hab:"):
+		return String(Data.HAB[k.substr(4)]["n"])
+	return String(Data.OBJ[k]["n"])
+
+func _habs_da_classe() -> Array:
+	var r: Array = []
+	for id in Data.HAB:
+		if Data.HAB[id]["cls"] == P["cls"]:
+			r.append(id)
+	r.sort_custom(func(a, b): return int(Data.HAB[a]["nv"]) < int(Data.HAB[b]["nv"]))
+	return r
+
+# põe habilidades novas em espaços vazios da barra
+func _hab_auto(avisar := false) -> void:
+	var b: Array = P["barra"]
+	for id in _habs_da_classe():
+		var H: Dictionary = Data.HAB[id]
+		if int(H["nv"]) > int(P["nivel"]) or H.get("passiva", false):
+			continue
+		var chave := "hab:" + String(id)
+		if b.has(chave):
+			continue
+		for i in b.size():
+			if b[i] == "":
+				b[i] = chave
+				if avisar:
+					_log("✨ Nova habilidade: %s (atalho %d). %s" % [H["n"], (i + 1) % 10, H["d"]], "#ffd166")
+				break
+		if avisar and not b.has(chave):
+			_log("✨ Nova habilidade: %s (abra a bolsa > Skills para pôr na barra)." % H["n"], "#ffd166")
+	if avisar:
+		for id in _habs_da_classe():
+			var H2: Dictionary = Data.HAB[id]
+			if H2.get("passiva", false) and int(H2["nv"]) == int(P["nivel"]):
+				_log("✨ Habilidade passiva: %s. %s" % [H2["n"], H2["d"]], "#ffd166")
+
+func _linhas_skills() -> Array:
+	var out: Array = []
+	var c: Dictionary = Data.CLASSES[P["cls"]]
+	out.append({"k": "hab", "id": "hab", "t": String(c["f"]).split(" (")[0] + " (classe)", "s": String(c["f"]), "r": "Nv 1", "ok": true})
+	for id in _habs_da_classe():
+		var H: Dictionary = Data.HAB[id]
+		var ok: bool = int(P["nivel"]) >= int(H["nv"])
+		var custo := ""
+		if int(H["slots"]) > 0:
+			custo = " · %d espaço%s" % [H["slots"], "s" if int(H["slots"]) > 1 else ""]
+		out.append({"k": "hab:" + String(id), "id": "hab", "t": H["n"], "s": "%s%s · recarga %ds" % [H["d"], custo, int(H["cd"])] if not H.get("passiva", false) else H["d"], "r": "Nv %d" % int(H["nv"]) if not ok else ("passiva" if H.get("passiva", false) else "ok"), "ok": ok})
+	out.append({"k": "per:cab", "id": "", "t": "— Perícias (d20 + atributo + proficiência) —", "s": "● = proficiente · bônus de proficiência +%d" % _prof(), "r": "", "ok": true})
+	for pid in Data.PERICIAS:
+		var Pe: Array = Data.PERICIAS[pid]
+		var b := _pericia_bonus(pid)
+		out.append({"k": "per:" + String(pid), "id": "", "t": "%s (%s)%s" % [Pe[0], String(Pe[1]).to_upper(), " ●" if _proficiente(pid) else ""], "s": Pe[2], "r": "%+d" % b, "ok": true})
+	return out
+
+func _proficiente(pid: String) -> bool:
+	return Data.CLASSE_PER[P["cls"]].has(pid)
+
+func _pericia_bonus(pid: String) -> int:
+	return Data.modv(int(P["a"][Data.PERICIAS[pid][1]])) + (_prof() if _proficiente(pid) else 0)
+
+# teste de perícia: d20 + bônus contra a CD. Devolve {ok, dado, tot}
+func _teste(pid: String, cd: int, anunciar := true) -> Dictionary:
+	var dado := randi_range(1, 20)
+	var tot := dado + _pericia_bonus(pid)
+	var ok := dado == 20 or (dado != 1 and tot >= cd)
+	if anunciar:
+		_log("🎲 %s: %d%+d=%d vs CD %d — %s" % [Data.PERICIAS[pid][0], dado, _pericia_bonus(pid), tot, cd, "sucesso" if ok else "falha"], "#9ad8ff" if ok else "#999999")
+	return {"ok": ok, "dado": dado, "tot": tot}
+
+func _alvo_perto(raio: float):
+	var m = _perto_mira(raio)
+	if m != null:
+		return m
+	var melhor = null
+	var bd := raio * T
+	for o in mons:
+		if o["morto"] != 0:
+			continue
+		var d := Vector2(o["x"] - P["x"], o["y"] - P["y"]).length()
+		if d < bd:
+			bd = d
+			melhor = o
+	return melhor
+
+func _usar_hab(id: String) -> void:
+	if parado or P["pv"] <= 0 or not Data.HAB.has(id):
+		return
+	var H: Dictionary = Data.HAB[id]
+	if H.get("passiva", false):
+		return
+	if H["cls"] != P["cls"] or int(P["nivel"]) < int(H["nv"]):
+		_log("Você ainda não aprendeu %s." % H["n"], "#e74c3c")
+		return
+	if float(P["cds"].get(id, 0.0)) > 0.0:
+		return
+	if int(H["slots"]) > 0 and int(P["slots"]) < int(H["slots"]):
+		_log("Sem espaços de magia! Descanse ou use a Poção de Energia.", "#e74c3c")
+		return
+	var pos := Vector2(P["x"], P["y"])
+	var fr := Vector2(sin(float(P["rumo"])), cos(float(P["rumo"])))
+	match id:
+		"surto":
+			P["surto"] = 6.0
+			_log("⚡ Surto de Ação: ataques 3x mais rápidos por 6 s!", "#f39c12")
+		"segundo_folego":
+			var h := Data.dados(1, 10) + int(P["nivel"])
+			P["pv"] = min(int(P["pvmax"]), int(P["pv"]) + h)
+			_flutuar(pos + Vector2(0, -20), "+%d" % h, "#2ecc71")
+			_log("💨 Segundo Fôlego: +%d PV" % h, "#2ecc71")
+		"misseis":
+			var al = _alvo_perto(8.0)
+			if al == null:
+				return
+			var tot := 0
+			for i in 3:
+				var dm := Data.dados(1, 4) + 1
+				tot += dm
+				_projetil(pos, Vector2(al["x"], al["y"]), Color("#c9a0ff"))
+				_ferir(al, dm)
+			P["atq_t"] = 0.4
+			_log("✨ Mísseis Mágicos: %d de dano" % tot, "#c9a0ff")
+		"escudo_arcano":
+			P["escudo"] = 8.0
+			_log("🛡 Escudo Arcano: +5 de CA por 8 s.", "#74b9ff")
+		"relampago":
+			var fim := pos + fr * T * 7.0
+			_projetil(pos, fim, Color("#9ad8ff"))
+			P["atq_t"] = 0.4
+			var dc := 8 + _prof() + Data.modv(int(P["a"]["int"]))
+			var n := 0
+			for o in mons:
+				if o["morto"] != 0:
+					continue
+				var v := Vector2(o["x"], o["y"]) - pos
+				var proj := v.dot(fr)
+				if proj < 0.0 or proj > T * 7.0 or absf(v.cross(fr)) > T * 1.2:
+					continue
+				var dm := Data.dados(3, 8)
+				if randi_range(1, 20) < dc - 1:
+					dm = floori(dm / 2.0)
+				_ferir(o, dm)
+				n += 1
+			_log("🌩 Raio Relâmpago atingiu %d alvo(s)." % n, "#9ad8ff")
+		"esquiva":
+			P["esq"] = 5.0
+			_log("🌀 Esquiva Astuta: 5 s de vantagem de defesa.", "#7bed9f")
+		"passo_sombrio":
+			var np := pos
+			for i in 10:
+				var tp := np + fr * T * 0.5
+				if _livre(tp.x, tp.y):
+					np = tp
+				else:
+					break
+			P["x"] = np.x
+			P["y"] = np.y
+			P["furt_prox"] = true
+			for m in mons:
+				m["aggro"] = false
+			_log("👣 Passo Sombrio: o próximo golpe será furtivo.", "#a29bfe")
+		"lamina_veneno":
+			P["veneno"] = 5
+			_log("☠ Lâmina Envenenada: os próximos 5 golpes causam +1d6.", "#7bed9f")
+		"chama_sagrada":
+			var al2 = _alvo_perto(7.0)
+			if al2 == null:
+				return
+			var dm2 := Data.dados(1, 8)
+			_projetil(pos, Vector2(al2["x"], al2["y"]), Color("#ffe29a"))
+			P["atq_t"] = 0.4
+			_log("🔥 Chama Sagrada: %d de dano radiante" % dm2, "#ffd166")
+			_ferir(al2, dm2)
+		"bencao":
+			P["bencao"] = 15.0
+			_log("🙏 Bênção: +1d4 nas jogadas de ataque por 15 s.", "#ffd166")
+		"luz_sagrada":
+			P["atq_t"] = 0.4
+			var n2 := 0
+			for o in mons:
+				if o["morto"] != 0 or Vector2(o["x"] - pos.x, o["y"] - pos.y).length() > T * 3.0:
+					continue
+				_ferir(o, Data.dados(2, 8))
+				n2 += 1
+			var cura := Data.dados(1, 6)
+			P["pv"] = min(int(P["pvmax"]), int(P["pv"]) + cura)
+			_sangue(pos, 30, Color("#ffe29a"))
+			_log("☀ Luz Sagrada: %d alvo(s) e +%d PV." % [n2, cura], "#ffd166")
+	P["slots"] -= int(H["slots"])
+	P["cds"][id] = float(H["cd"])
 
 # ===================== COLETA E ACAMPAMENTO =====================
 func _no_perto():
@@ -985,6 +1212,9 @@ func _coleta_tick(dt: float) -> void:
 		var R: Dictionary = Data.RECURSOS[n["tipo"]]
 		var q := randi_range(int(R["q"][0]), int(R["q"][1])) + int(colh["bonus"])
 		var it: String = R["item"]
+		var per := "atletismo" if n["tipo"] in ["arvore", "minerio"] else ("percepcao" if n["tipo"] == "tesouro" else "sobrevivencia")
+		if _teste(per, 12 if per != "sobrevivencia" else 10)["ok"]:
+			q += 1
 		if _dar(it, q):
 			_log("🎒 Coletou: %s ×%d" % [Data.OBJ[it]["n"], q], "#f39c12")
 			_flutuar(Vector2(n["x"], n["y"] - 24), "+%d %s" % [q, Data.OBJ[it]["n"]], "#f1c40f")
@@ -1038,6 +1268,8 @@ func _monstro_ataca(m: Dictionary) -> void:
 	var M: Dictionary = Data.MON[m["id"]]
 	m["atq_t"] = 0.22
 	var dado := randi_range(1, 20)
+	if float(P.get("esq", 0.0)) > 0.0:
+		dado = mini(dado, randi_range(1, 20))
 	var tot: int = dado + int(M["atq"])
 	var bloq: bool = P.get("def", false)
 	if not (dado == 20 or (dado != 1 and tot >= _ca() + (4 if bloq else 0))):
@@ -1052,6 +1284,9 @@ func _monstro_ataca(m: Dictionary) -> void:
 		dm += Data.dados(int(M["dano"][0]), int(M["dano"][1]))
 	if bloq:
 		dm = maxi(1, dm / 2)
+	elif _teste("acrobacia", 18, false)["ok"]:
+		dm = maxi(1, dm / 2)
+		_flutuar(Vector2(P["x"], P["y"] - 36), "🤸 Acrobacia!", "#9ad8ff")
 	P["pv"] -= dm
 	som.tocar("dano")
 	shake = 0.25
@@ -1377,6 +1612,10 @@ func _process(dt: float) -> void:
 	P["cdF"] = max(0.0, P["cdF"] - dt)
 	P["atq_t"] = max(0.0, P["atq_t"] - dt)
 	P["dano_t"] = max(0.0, P["dano_t"] - dt)
+	for tk in ["surto", "escudo", "esq", "bencao"]:
+		P[tk] = maxf(0.0, float(P.get(tk, 0.0)) - dt)
+	for ck in P["cds"].keys():
+		P["cds"][ck] = maxf(0.0, float(P["cds"][ck]) - dt)
 	P["def"] = dlg == "" and P["pv"] > 0 and not sobre_bolsa and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_key_pressed(KEY_SHIFT))
 	P["mov"] = false
 	P["vel"] = 0.0
@@ -1456,7 +1695,21 @@ func _process(dt: float) -> void:
 				alvo_id = int(rid)
 				alvo_ok = true
 		var g: float = M["g"]
-		if alvo_ok and (d < T * 5 or (m["aggro"] and d < T * 10)):
+		m["furt_cd"] = maxf(0.0, float(m.get("furt_cd", 0.0)) - dt)
+		var ve: bool = alvo_ok and (d < T * 5 or (m["aggro"] and d < T * 10))
+		if ve and not m["aggro"] and alvo_id == 0:
+			if float(m["furt_cd"]) > 0.0:
+				ve = false
+			else:
+				var furt := _teste("furtividade", 8 + int(M["atq"]) + 2, false)
+				if furt["ok"]:
+					m["furt_cd"] = 5.0
+					_flutuar(Vector2(m["x"], m["y"] - 24), "🥷 despercebido", "#9ad8ff")
+					ve = false
+				elif _teste("intimidacao", 12, false)["ok"]:
+					m["cd"] = 2.5
+					_flutuar(Vector2(m["x"], m["y"] - 24), "😨 hesita", "#f1c40f")
+		if ve:
 			m["aggro"] = true
 			var alcance: float = T * (0.9 + (g - 1.0) * 0.5)
 			if d > alcance:
