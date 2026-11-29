@@ -535,7 +535,13 @@ func _montar_casas() -> void:
 		et.position = Vector3(mx, 3.4, mz)
 		no.add_child(et)
 		casas.append({"mats": mats_casa, "x": cx, "y": cy, "w": w, "h": h})
-		# caixotes / cerca na frente
+		# cerca e carroça
+		if nome == "Mercador":
+			_ponha(no, "Prop_Wagon", Vector3(cx + w + 1.6, 0, cy + h * 0.5), PI / 2.0 + 0.3, Vector3(0.55, 0.55, 0.55), mats_casa)
+		if nome == "Casa" or nome == "Sua casa" or nome == "Ferreiro":
+			for fi in 3:
+				_ponha(no, "Prop_WoodenFence_Single", Vector3(cx - 0.3 + 1.6 * fi + 0.8, 0, cy + h + 1.4), 0.0, Vector3(0.8, 0.8, 0.8), mats_casa)
+		# caixotes
 		if nome != "Templo" and nome != "Guilda":
 			_ponha(no, "Prop_Crate", Vector3(cx + w - 0.5, 0, cy + h + 0.6), 0.4, Vector3(0.45, 0.45, 0.45), mats_casa)
 
