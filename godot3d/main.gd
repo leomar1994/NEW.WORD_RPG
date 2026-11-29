@@ -123,6 +123,7 @@ func _mostrar_menu() -> void:
 	dlgl.text = "⚔  REINOS DE PIXEL  (Godot)\nRPG de ação com regras de D&D 5e. Cada missão cumprida abre novas terras.\n\nEscolha a classe:\n  1) Guerreiro   2) Mago   3) Ladino   4) Clérigo"
 
 func _novo_jogo(cls: String) -> void:
+	var tn := Time.get_ticks_msec()
 	var c: Dictionary = Data.CLASSES[cls]
 	var a: Dictionary = c["atr"].duplicate()
 	var pv: int = int(c["pv"]) + Data.modv(int(a["con"]))
@@ -142,6 +143,7 @@ func _novo_jogo(cls: String) -> void:
 	tela = "jogo"
 	parado = false
 	dlgl.text = ""
+	print("[tempo] novo jogo (gerar mapa e monstros): ", Time.get_ticks_msec() - tn, " ms")
 	_log("Bem-vindo! A Guilda (porta de baixo da vila) tem uma missão. Cada missão cumprida abre novas terras.", "#f1c40f")
 
 # ===================== MUNDO =====================

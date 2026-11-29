@@ -52,10 +52,7 @@ func _ready() -> void:
 	env.ssao_radius = 1.4
 	env.ssao_intensity = 2.6
 	env.ssao_power = 1.6
-	env.ssr_enabled = true
-	env.ssr_max_steps = 48
-	env.ssr_fade_in = 0.2
-	env.ssr_fade_out = 2.0
+	env.ssr_enabled = false   # reflexos de tela deixavam o jogo pesado e abrindo devagar
 	env.volumetric_fog_enabled = true
 	env.volumetric_fog_density = 0.022
 	env.volumetric_fog_albedo = Color(0.55, 0.58, 0.68)
@@ -299,6 +296,12 @@ func _mm(mesh: Mesh, tfs: Array, cols: Array, sombra: bool) -> MultiMeshInstance
 	return inst
 
 func _checar_mapa() -> void:
+	var t0 := Time.get_ticks_msec()
+	_checar_mapa_i()
+	if Time.get_ticks_msec() - t0 > 50:
+		print("[tempo] montar mapa 3D: ", Time.get_ticks_msec() - t0, " ms")
+
+func _checar_mapa_i() -> void:
 	var regs: Array = jogo.regs
 	var mp: Array = jogo.mapa
 	var ch := "%s_%d_%d" % [str(jogo.wseed), regs.size(), mp.size()]
@@ -901,7 +904,9 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 	if heroi == null or heroi_cls != cls:
 		if heroi != null:
 			heroi.queue_free()
+		var th := Time.get_ticks_msec()
 		heroi = _heroi_modelo(cls)
+		print("[tempo] carregar modelo do heroi: ", Time.get_ticks_msec() - th, " ms")
 		heroi_cls = cls
 		add_child(heroi)
 		pant = pp
