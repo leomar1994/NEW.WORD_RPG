@@ -29,6 +29,7 @@ var part_mm: MultiMeshInstance3D
 var mats: Dictionary = {}
 var mat_flash: StandardMaterial3D
 var mat_vc: StandardMaterial3D
+var ruido_mapa: FastNoiseLite
 var chave_mapa := ""
 
 # ------------------------------------------------------------ preparação
@@ -79,7 +80,7 @@ func _ready() -> void:
 	sol.light_volumetric_fog_energy = 1.3
 	add_child(sol)
 	tocha = OmniLight3D.new()
-	tocha.omni_range = 11.0
+	tocha.omni_range = 14.0
 	tocha.light_color = Color(1.0, 0.78, 0.5)
 	tocha.light_energy = 2.0
 	tocha.shadow_enabled = QUALIDADE_ALTA
@@ -283,7 +284,7 @@ func _overlay(no: Node3D, ativo: bool) -> void:
 		(m as MeshInstance3D).material_overlay = mat_flash if ativo else null
 
 # ------------------------------------------------------------ mapa (terreno, árvores, casas)
-func _mm(mesh: Mesh, tfs: Array, cols: Array, sombra: bool) -> MultiMeshInstance3D:
+func _mm(mesh: Mesh, tfs: Array, cols: Array, sombra: bool, mat: Material = null) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -294,9 +295,45 @@ func _mm(mesh: Mesh, tfs: Array, cols: Array, sombra: bool) -> MultiMeshInstance
 		mm.set_instance_color(i, cols[i])
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = mm
-	inst.material_override = mat_vc
+	inst.material_override = mat if mat != null else mat_vc
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if sombra else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return inst
+
+# Material do chão: cor por tile + textura de pedra/terra (triplanar no mundo) + relevo, para um aspecto sujo e sombrio.
+func _mat_chao() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.96
+	var n := FastNoiseLite.new()
+	n.noise_type = FastNoiseLite.TYPE_CELLULAR
+	n.frequency = 0.035
+	n.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+	var gr := Gradient.new()
+	gr.set_color(0, Color(0.45, 0.45, 0.45))
+	gr.set_color(1, Color(1.0, 1.0, 1.0))
+	var tex := NoiseTexture2D.new()
+	tex.noise = n
+	tex.width = 512
+	tex.height = 512
+	tex.seamless = true
+	tex.color_ramp = gr
+	m.albedo_texture = tex
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3(0.45, 0.45, 0.45)
+	var nn := FastNoiseLite.new()
+	nn.frequency = 0.05
+	var nt := NoiseTexture2D.new()
+	nt.noise = nn
+	nt.width = 512
+	nt.height = 512
+	nt.seamless = true
+	nt.as_normal_map = true
+	nt.bump_strength = 5.0
+	m.normal_enabled = true
+	m.normal_texture = nt
+	m.normal_scale = 0.9
+	return m
 
 func _checar_mapa() -> void:
 	var t0 := Time.get_ticks_msec()
@@ -322,6 +359,11 @@ func _montar_mapa() -> void:
 	var tf: Array = []
 	var cores: Array = []
 	var arv: Array = []
+	var pedras_tf: Array = []
+	var pedras_cr: Array = []
+	ruido_mapa = FastNoiseLite.new()
+	ruido_mapa.seed = 7
+	ruido_mapa.frequency = 0.05
 	for y in MH:
 		for x in MW:
 			var h: int = ((x * 73856093) ^ (y * 19349663)) & 255
@@ -334,7 +376,15 @@ func _montar_mapa() -> void:
 				var t: int = mapa[y][x]
 				var bm: String = jogo.bioma_em(x, y)
 				var pal: Array = Data.PAL[bm]
-				c = Color(pal[0] if t == 1 else pal[t]).darkened(float(h) / 255.0 * 0.22)
+				c = Color(pal[0] if t == 1 else pal[t])
+				# visual sombrio (estilo Diablo): cores sujas e escuras, manchas grandes de variação
+				var mancha: float = ruido_mapa.get_noise_2d(float(x) * 2.0, float(y) * 2.0)
+				c = c.darkened(0.38 + float(h) / 255.0 * 0.18 - mancha * 0.25)
+				c = c.lerp(Color(0.26, 0.23, 0.2), 0.3)
+				if t == 5:
+					c = Color(0.34, 0.31, 0.28).darkened(float(h % 48) / 255.0 + 0.05 - mancha * 0.2)
+				elif t == 4:
+					c = Color(0.3, 0.23, 0.16).darkened(float(h % 40) / 255.0 - mancha * 0.15)
 				if t == 2:
 					topo = -0.3
 				elif t == 4:
@@ -344,13 +394,23 @@ func _montar_mapa() -> void:
 				else:
 					topo = float(h % 7) * 0.006
 				if t == 1:
-					arv.append([x, y, h, Color(pal[1])])
+					arv.append([x, y, h, Color(pal[1]).darkened(0.35)])
+				elif (t == 0 or t == 3) and h % 19 == 0 and Vector2(x - Data.VX, y - Data.VY).length() > 11.0:
+					var rs := 0.18 + float(h % 7) * 0.05
+					pedras_tf.append(Transform3D(Basis.from_scale(Vector3(rs * 1.4, rs, rs * 1.1)).rotated(Vector3.UP, float(h) * 0.1), Vector3(x + 0.5 + float(h % 5) * 0.06, rs * 0.4 + topo, y + 0.5)))
+					pedras_cr.append(Color(0.36, 0.34, 0.32).darkened(float(h % 30) / 255.0))
 			var alt := topo + 1.0
 			tf.append(Transform3D(Basis.from_scale(Vector3(1.0, alt, 1.0)), Vector3(x + 0.5, topo - alt / 2.0, y + 0.5)))
 			cores.append(c)
 	var caixa := BoxMesh.new()
 	caixa.size = Vector3(1, 1, 1)
-	raiz_mapa.add_child(_mm(caixa, tf, cores, false))
+	raiz_mapa.add_child(_mm(caixa, tf, cores, false, _mat_chao()))
+	var pedra := SphereMesh.new()
+	pedra.radius = 0.5
+	pedra.height = 1.0
+	pedra.radial_segments = 6
+	pedra.rings = 3
+	raiz_mapa.add_child(_mm(pedra, pedras_tf, pedras_cr, true))
 	# árvores: tronco + duas copas cônicas
 	var tronco := CylinderMesh.new()
 	tronco.top_radius = 0.08
@@ -906,12 +966,12 @@ func _process(dt: float) -> void:
 func _luzes(pp: Vector2) -> void:
 	var noite: float = jogo.noite_v
 	var tk := Time.get_ticks_msec() / 1000.0
-	sol.light_energy = lerpf(0.35, 0.08, noite)
+	sol.light_energy = lerpf(0.3, 0.07, noite)
 	sol.light_color = Color(1.0, 0.93, 0.82).lerp(Color(0.45, 0.55, 1.0), noite)
-	env.ambient_light_energy = lerpf(0.32, 0.3, noite)
+	env.ambient_light_energy = lerpf(0.24, 0.26, noite)
 	env.ambient_light_color = Color(0.5, 0.46, 0.58).lerp(Color(0.16, 0.18, 0.34), noite)
 	tocha.position = Vector3(pp.x, 4.6, pp.y + 1.6)
-	tocha.light_energy = 1.0 + sin(tk * 9.0) * 0.07 + sin(tk * 23.0) * 0.04
+	tocha.light_energy = 1.35 + sin(tk * 9.0) * 0.07 + sin(tk * 23.0) * 0.04
 	luz_fogo.light_energy = 1.3 + sin(tk * 7.0) * 0.2 + sin(tk * 19.0) * 0.12
 	for i in chamas.size():
 		var ch: Node3D = chamas[i]
@@ -966,6 +1026,16 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 		var def: bool = P.get("def", false)
 		_anim_glb(heroi, "atacar" if atq > 0.0 else ("defender" if def else ("andar" if mov else "idle")), an, 1.0 - atq / 0.4, mov)
 		heroi.position.y = absf(sin(an)) * 0.06 if mov else respira * 0.5
+		# peso do corpo: inclina para a frente ao andar, balança de leve parado, "afunda" no golpe
+		var lean_alvo := 0.0
+		if atq > 0.0:
+			var fr2 := 1.0 - atq / 0.4
+			lean_alvo = 0.22 * sin(clampf(fr2, 0.0, 1.0) * PI)
+		elif mov:
+			lean_alvo = 0.12
+		heroi.rotation.x = lerpf(heroi.rotation.x, lean_alvo, clampf(dt * 8.0, 0.0, 1.0))
+		var roll_alvo := sin(an * 0.5) * 0.04 if mov else sin(Time.get_ticks_msec() / 900.0) * 0.012
+		heroi.rotation.z = lerpf(heroi.rotation.z, roll_alvo, clampf(dt * 6.0, 0.0, 1.0))
 		_overlay(heroi, float(P["dano_t"]) > 0.0)
 		return
 	(heroi.get_node("pE") as Node3D).rotation.x = sw
