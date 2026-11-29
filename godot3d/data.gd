@@ -15,8 +15,8 @@ const CLASSES := {
 	"Mago": {"cor": "#6c5ce7", "pv": 6, "atr": {"for": 8, "des": 14, "con": 12, "int": 15, "sab": 12, "car": 10}, "mira": "int", "dado": 10, "alc": 6.0, "ca": 12, "arma": "Raio de Fogo 1d10", "f": "Bola de Fogo (3d6 em área, 1 espaço)", "cd": 2.0, "slot": 1, "ranged": true},
 	"Ladino": {"cor": "#27ae60", "pv": 8, "atr": {"for": 10, "des": 15, "con": 12, "int": 12, "sab": 10, "car": 13}, "mira": "des", "dado": 6, "alc": 1.6, "ca": 14, "arma": "Adaga 1d6 + furtivo", "f": "Ataque Furtivo (+3d6, recarga 6s)", "cd": 6.0, "slot": 0},
 	"Clérigo": {"cor": "#f1c40f", "pv": 8, "atr": {"for": 14, "des": 10, "con": 13, "int": 10, "sab": 15, "car": 12}, "mira": "for", "dado": 6, "alc": 1.7, "ca": 17, "arma": "Maça 1d6+FOR", "f": "Palavra de Cura (1d8+SAB, 1 espaço)", "cd": 1.0, "slot": 1},
-	"Bruxo": {"cor": "#8e2a8e", "pv": 7, "atr": {"for": 8, "des": 12, "con": 13, "int": 12, "sab": 10, "car": 15}, "mira": "car", "dado": 8, "alc": 6.0, "ca": 12, "arma": "Rajada do Pacto 1d8", "f": "Rajada do Pacto (magia da entidade, 1 espaço)", "cd": 1.5, "slot": 1, "ranged": true},
-	"Feiticeiro": {"cor": "#e17055", "pv": 6, "atr": {"for": 8, "des": 14, "con": 13, "int": 10, "sab": 10, "car": 15}, "mira": "car", "dado": 8, "alc": 6.0, "ca": 12, "arma": "Magia inata 1d8", "f": "Magia Inata (a primeira magia escolhida, 1 espaço)", "cd": 1.5, "slot": 1, "ranged": true},
+	"Bruxo": {"cor": "#5aa87a", "pv": 7, "atr": {"for": 8, "des": 12, "con": 13, "int": 12, "sab": 10, "car": 15}, "mira": "car", "dado": 8, "alc": 6.0, "ca": 12, "arma": "Toque Sombrio 1d8", "f": "Toque Sombrio (necrótico, 1 espaço)", "cd": 1.5, "slot": 1, "ranged": true},
+	"Feiticeiro": {"cor": "#7bb342", "pv": 6, "atr": {"for": 8, "des": 14, "con": 13, "int": 10, "sab": 10, "car": 15}, "mira": "car", "dado": 8, "alc": 6.0, "ca": 12, "arma": "Magia da natureza 1d8", "f": "Magia da Natureza (a primeira escolhida, 1 espaço)", "cd": 1.5, "slot": 1, "ranged": true},
 }
 
 # hp, ca, atq (bônus), dano [n, faces, fixo], xp, cor, vel, ouro [min,max], g (tamanho)
@@ -240,21 +240,21 @@ const HAB := {
 	"peso_esmagador": {"n": "Peso Esmagador", "cls": "Mago", "nv": 3, "slots": 1, "cd": 3.0, "d": "4d6 e prende o alvo por 2 s.", "tipo": "alvo", "dados": [4, 6], "alc": 8.0, "stun": 2.0, "cor": "#b388ff", "esc": "gravidade", "gri": true},
 	"poco_gravitacional": {"n": "Poço Gravitacional", "cls": "Mago", "nv": 5, "slots": 2, "cd": 9.0, "d": "4d6, puxa e prende por 2 s (3 tiles).", "tipo": "ponto_alvo", "dados": [4, 6], "alc": 7.0, "raio": 3.0, "puxa": true, "stun": 2.0, "cor": "#9b6bff", "esc": "gravidade", "gri": true},
 	"singularidade": {"n": "Singularidade", "cls": "Mago", "nv": 9, "slots": 4, "cd": 20.0, "d": "8d6 em área (4 tiles), puxa e prende por 3 s.", "tipo": "ponto_alvo", "dados": [8, 6], "alc": 7.0, "raio": 4.0, "puxa": true, "stun": 3.0, "cor": "#6c3bdd", "esc": "gravidade", "gri": true},
-	"p_dem1": {"n": "Rajada Infernal", "cls": "Bruxo", "nv": 1, "slots": 1, "cd": 1.5, "d": "3d6 de fogo infernal.", "tipo": "alvo", "dados": [3, 6], "alc": 8.0, "cor": "#ff4a2a", "pacto": "demonio", "basico": true},
-	"p_dem2": {"n": "Chamas do Inferno", "cls": "Bruxo", "nv": 3, "slots": 1, "cd": 5.0, "d": "4d6 em área (2,5 tiles).", "tipo": "ponto_alvo", "dados": [4, 6], "alc": 7.0, "raio": 2.5, "cor": "#ff4a2a", "pacto": "demonio"},
-	"p_dem3": {"n": "Explosão Demoníaca", "cls": "Bruxo", "nv": 6, "slots": 2, "cd": 12.0, "d": "6d6 em volta de você (3,5 tiles).", "tipo": "self", "dados": [6, 6], "raio": 3.5, "cor": "#ff2a1a", "pacto": "demonio"},
-	"p_fad1": {"n": "Dardo Encantado", "cls": "Bruxo", "nv": 1, "slots": 1, "cd": 1.5, "d": "3d6 e atordoa por 0,8 s.", "tipo": "alvo", "dados": [3, 6], "alc": 8.0, "stun": 0.8, "cor": "#ff9be0", "pacto": "fada", "basico": true},
-	"p_fad2": {"n": "Véu de Fadas", "cls": "Bruxo", "nv": 3, "slots": 1, "cd": 6.0, "d": "2d6 e atordoa por 3 s (3 tiles).", "tipo": "ponto_alvo", "dados": [2, 6], "alc": 7.0, "raio": 3.0, "stun": 3.0, "cor": "#ff9be0", "pacto": "fada"},
-	"p_fad3": {"n": "Dança da Lua", "cls": "Bruxo", "nv": 6, "slots": 2, "cd": 14.0, "d": "4d6, atordoa e cura 1d8 (3,5 tiles).", "tipo": "self", "dados": [4, 6], "raio": 3.5, "stun": 2.5, "cura": [1, 8], "cor": "#d6c8ff", "pacto": "fada"},
-	"p_ant1": {"n": "Sussurro do Vazio", "cls": "Bruxo", "nv": 1, "slots": 1, "cd": 1.5, "d": "3d6 de dano psíquico.", "tipo": "alvo", "dados": [3, 6], "alc": 8.0, "cor": "#7a5cff", "pacto": "antigo", "basico": true},
-	"p_ant2": {"n": "Tentáculos", "cls": "Bruxo", "nv": 3, "slots": 1, "cd": 6.0, "d": "4d6, puxa e prende por 1 s (2,5 tiles).", "tipo": "ponto_alvo", "dados": [4, 6], "alc": 7.0, "raio": 2.5, "puxa": true, "stun": 1.0, "cor": "#5a3a8a", "pacto": "antigo"},
-	"p_ant3": {"n": "Olho do Abismo", "cls": "Bruxo", "nv": 6, "slots": 2, "cd": 14.0, "d": "7d6 em área (3,5 tiles) e prende por 2 s.", "tipo": "ponto_alvo", "dados": [7, 6], "alc": 7.0, "raio": 3.5, "stun": 2.0, "cor": "#3a1a6a", "pacto": "antigo"},
-	"f_misseis": {"n": "Mísseis Arcanos", "cls": "Feiticeiro", "nv": 1, "slots": 1, "cd": 2.0, "d": "3 dardos (1d4+1 cada) que não erram.", "tipo": "multi", "dados": [1, 4], "alc": 8.0, "cor": "#c9a0ff", "fei": true},
-	"f_fogo": {"n": "Dardo de Fogo", "cls": "Feiticeiro", "nv": 1, "slots": 1, "cd": 2.5, "d": "4d6 de fogo em um alvo.", "tipo": "alvo", "dados": [4, 6], "alc": 8.0, "cor": "#ff7a2a", "fei": true},
-	"f_gelo": {"n": "Lança de Gelo", "cls": "Feiticeiro", "nv": 1, "slots": 1, "cd": 2.5, "d": "4d6 e congela por 1,5 s.", "tipo": "alvo", "dados": [4, 6], "alc": 8.0, "stun": 1.5, "cor": "#9ad8ff", "fei": true},
-	"f_raio": {"n": "Descarga", "cls": "Feiticeiro", "nv": 1, "slots": 1, "cd": 2.0, "d": "4d8 de raio em um alvo.", "tipo": "alvo", "dados": [4, 8], "alc": 9.0, "cor": "#f9ec7a", "fei": true},
-	"f_grav": {"n": "Peso Esmagador", "cls": "Feiticeiro", "nv": 1, "slots": 1, "cd": 3.0, "d": "4d6 e prende o alvo por 2 s.", "tipo": "alvo", "dados": [4, 6], "alc": 8.0, "stun": 2.0, "cor": "#b388ff", "fei": true},
-	"f_escudo": {"n": "Escudo Místico", "cls": "Feiticeiro", "nv": 1, "slots": 1, "cd": 12.0, "d": "+5 de CA por 8 s.", "tipo": "buff", "dados": [0, 0], "cor": "#74b9ff", "fei": true},
+	"n_toque": {"n": "Toque Sombrio", "cls": "Bruxo", "nv": 1, "slots": 1, "cd": 1.5, "d": "3d6 de dano necrótico em um alvo.", "tipo": "alvo", "dados": [3, 6], "alc": 8.0, "cor": "#7dff9a", "basico": true},
+	"n_drenar": {"n": "Drenar Vida", "cls": "Bruxo", "nv": 2, "slots": 1, "cd": 4.0, "d": "3d8 necrótico; você recupera metade do dano.", "tipo": "alvo", "dados": [3, 8], "alc": 8.0, "drena": true, "cor": "#9be0b0"},
+	"n_esqueleto": {"n": "Erguer Esqueleto", "cls": "Bruxo", "nv": 3, "slots": 1, "cd": 8.0, "d": "Ergue 1 esqueleto aliado por 25 s (máx. 3).", "tipo": "invoca", "dados": [0, 0], "qtd": 1, "cor": "#e8e4d0"},
+	"n_nuvem": {"n": "Nuvem Necrótica", "cls": "Bruxo", "nv": 4, "slots": 2, "cd": 9.0, "d": "2d6 e veneno de 5 s em área (3 tiles).", "tipo": "ponto_alvo", "dados": [2, 6], "alc": 7.0, "raio": 3.0, "dot": [3, 5.0], "cor": "#6ab07a"},
+	"n_maldicao": {"n": "Maldição", "cls": "Bruxo", "nv": 5, "slots": 1, "cd": 10.0, "d": "Enfraquece inimigos (3,5 tiles): causam metade do dano por 12 s.", "tipo": "ponto_alvo", "dados": [0, 0], "alc": 7.0, "raio": 3.5, "fraco": true, "cor": "#8a4aa8"},
+	"n_ossos": {"n": "Explosão de Ossos", "cls": "Bruxo", "nv": 6, "slots": 2, "cd": 12.0, "d": "6d6 em volta de você (3,5 tiles).", "tipo": "self", "dados": [6, 6], "raio": 3.5, "cor": "#e8e4d0"},
+	"n_legiao": {"n": "Legião dos Mortos", "cls": "Bruxo", "nv": 8, "slots": 3, "cd": 30.0, "d": "Ergue 3 esqueletos aliados por 25 s.", "tipo": "invoca", "dados": [0, 0], "qtd": 3, "cor": "#e8e4d0"},
+	"f_vento": {"n": "Rajada de Vento", "cls": "Feiticeiro", "nv": 1, "slots": 1, "cd": 3.0, "d": "3d6 em volta de você (3 tiles) e empurra os inimigos.", "tipo": "self", "dados": [3, 6], "raio": 3.0, "empurra": true, "cor": "#c8f0e8", "fei": true},
+	"f_tornado": {"n": "Tornado", "cls": "Feiticeiro", "nv": 1, "slots": 1, "cd": 6.0, "d": "4d6 em área, puxa e prende por 1,5 s.", "tipo": "ponto_alvo", "dados": [4, 6], "alc": 7.0, "raio": 2.5, "puxa": true, "stun": 1.5, "cor": "#b8e6dc", "fei": true},
+	"f_pedra": {"n": "Lança de Pedra", "cls": "Feiticeiro", "nv": 1, "slots": 1, "cd": 2.5, "d": "4d8 de dano de terra em um alvo.", "tipo": "alvo", "dados": [4, 8], "alc": 8.0, "cor": "#a8895a", "fei": true},
+	"f_abalo": {"n": "Abalo da Terra", "cls": "Feiticeiro", "nv": 1, "slots": 1, "cd": 8.0, "d": "4d6 em volta (3,5 tiles) e atordoa por 2 s.", "tipo": "self", "dados": [4, 6], "raio": 3.5, "stun": 2.0, "cor": "#8a6a3a", "fei": true},
+	"f_espinhos": {"n": "Espinhos Prendentes", "cls": "Feiticeiro", "nv": 1, "slots": 1, "cd": 6.0, "d": "3d6 em área e prende os inimigos por 2,5 s.", "tipo": "ponto_alvo", "dados": [3, 6], "alc": 7.0, "raio": 2.5, "stun": 2.5, "cor": "#5ab04a", "fei": true},
+	"f_esporos": {"n": "Esporos Venenosos", "cls": "Feiticeiro", "nv": 1, "slots": 1, "cd": 8.0, "d": "Debuff: veneno por 6 s e inimigos causam metade do dano.", "tipo": "ponto_alvo", "dados": [0, 0], "alc": 7.0, "raio": 3.0, "dot": [4, 6.0], "fraco": true, "cor": "#9acd32", "fei": true},
+	"f_folhas": {"n": "Folhas Curativas", "cls": "Feiticeiro", "nv": 1, "slots": 1, "cd": 10.0, "d": "Cura 3d8 + modificador.", "tipo": "cura", "dados": [3, 8], "cor": "#7bed9f", "fei": true},
+	"f_casca": {"n": "Pele de Casca", "cls": "Feiticeiro", "nv": 1, "slots": 1, "cd": 14.0, "d": "+5 de CA por 10 s.", "tipo": "buff", "dados": [0, 0], "dur": 10.0, "cor": "#8b5a2b", "fei": true},
 	# --- magias do Clérigo (vêm com o nível; exigem arma equipada) ---
 	"chama_sagrada": {"n": "Chama Sagrada", "cls": "Clérigo", "nv": 2, "slots": 0, "cd": 1.5, "d": "Truque: 1d8 radiante + dano da arma (alcance 7)."},
 	"bencao": {"n": "Bênção", "cls": "Clérigo", "nv": 3, "slots": 1, "cd": 20.0, "d": "15 s: +1d4 nas jogadas de ataque."},
@@ -314,9 +314,4 @@ const ESCOLAS := {
 	"raio": {"n": "Raio", "cor": "#f9ec7a", "atr": {"int": 1, "des": 2}, "basico": "b_raio"},
 	"gravidade": {"n": "Gravidade", "cor": "#b388ff", "atr": {"int": 2, "men": 1, "res": -1}, "basico": "b_grav"},
 }
-const PACTOS := {
-	"demonio": {"n": "Demônio", "cor": "#ff4a2a", "d": "fogo infernal: dano alto e área", "basico": "p_dem1"},
-	"fada": {"n": "Fada", "cor": "#ff9be0", "d": "encantamento: atordoa e cura", "basico": "p_fad1"},
-	"antigo": {"n": "Grande Antigo", "cor": "#7a5cff", "d": "vazio: puxa e prende inimigos", "basico": "p_ant1"},
-}
-const FEI_POOL := ["f_misseis", "f_fogo", "f_gelo", "f_raio", "f_grav", "f_escudo"]
+const FEI_POOL := ["f_vento", "f_tornado", "f_pedra", "f_abalo", "f_espinhos", "f_esporos", "f_folhas", "f_casca"]

@@ -1365,25 +1365,30 @@ func _heroi_modelo(cls: String) -> Node3D:
 			var cor_orbe := Color(Data.ESCOLAS[jogo.P.get("escola", "fogo")]["cor"])
 			_esf(arma, 0.09, Vector3(0, 1.05, 0), cor_orbe, 3.0)
 		"Bruxo":
-			var cp := Color(Data.PACTOS[jogo.P.get("pacto", "demonio")]["cor"])
-			_cil(r, 0.22, 0.38, 1.05, Vector3(0, 0.52, 0), Color("#2a1636"))        # manto negro até o chão
-			_cil(r, 0.27, 0.27, 0.06, Vector3(0, 0.86, 0), cp)                      # cinto do pacto
-			_cil(r, 0.0, 0.2, 0.42, Vector3(0, 1.48, 0), Color("#1d0f26"))          # capuz pontudo
-			_caixa(r, Vector3(0.05, 0.14, 0.05), Vector3(-0.1, 1.42, 0.12), cp)     # chifres/olhos do pacto
-			_caixa(r, Vector3(0.05, 0.14, 0.05), Vector3(0.1, 1.42, 0.12), cp)
-			_esf(r, 0.07, Vector3(0.0, 1.2, 0.14), cp, 3.0)                         # marca do pacto no peito
+			var cp := Color("#7dff9a")
+			_cil(r, 0.22, 0.38, 1.05, Vector3(0, 0.52, 0), Color("#1d1a24"))        # manto negro até o chão
+			_cil(r, 0.27, 0.27, 0.06, Vector3(0, 0.86, 0), Color("#5a4a3a"))        # cinto
+			_cil(r, 0.0, 0.2, 0.4, Vector3(0, 1.5, 0), Color("#14111a"))            # capuz pontudo
+			_esf(r, 0.155, Vector3(0, 1.18, 0.0), Color("#e8e4d0"))                 # rosto de caveira
+			_esf(r, 0.035, Vector3(-0.06, 1.2, 0.13), cp, 4.0)                       # olhos de alma
+			_esf(r, 0.035, Vector3(0.06, 1.2, 0.13), cp, 4.0)
+			_esf(r, 0.07, Vector3(0.0, 0.98, 0.15), cp, 3.0)                        # alma presa no peito
 			arma.rotation.x = 0.0
-			_cil(arma, 0.025, 0.025, 1.5, Vector3(0, 0.25, 0), Color("#2a1a2a"))
-			_esf(arma, 0.1, Vector3(0, 1.05, 0), cp, 3.5)
+			_cil(arma, 0.025, 0.025, 1.5, Vector3(0, 0.25, 0), Color("#3a3028"))
+			_esf(arma, 0.11, Vector3(0, 1.05, 0), Color("#e8e4d0"))                 # caveira no topo do cajado
+			_esf(arma, 0.05, Vector3(0, 1.16, 0.06), cp, 4.0)
 		"Feiticeiro":
-			_cil(r, 0.2, 0.34, 1.0, Vector3(0, 0.5, 0), Color("#b2432f"))           # túnica curta
-			_cil(r, 0.26, 0.26, 0.06, Vector3(0, 0.84, 0), Color("#f1c40f"))
-			_caixa(r, Vector3(0.36, 0.05, 0.24), Vector3(0, 1.38, 0), Color("#f1c40f"))  # tiara dourada
-			_esf(r, 0.06, Vector3(-0.38, 1.45, 0.0), Color("#ffb86a"), 3.0)         # cristais flutuando
-			_esf(r, 0.06, Vector3(0.38, 1.35, 0.0), Color("#ff7a5a"), 3.0)
+			_cil(r, 0.2, 0.34, 1.0, Vector3(0, 0.5, 0), Color("#4f7a3a"))           # túnica de musgo
+			_cil(r, 0.26, 0.26, 0.06, Vector3(0, 0.84, 0), Color("#7a5a2a"))        # cinto de couro
+			for fa in 6:
+				var an := TAU * float(fa) / 6.0
+				_caixa(r, Vector3(0.09, 0.03, 0.14), Vector3(cos(an) * 0.17, 1.38, sin(an) * 0.17), Color("#7bed4a"), 1.0)  # coroa de folhas
+			_esf(r, 0.05, Vector3(-0.4, 1.4, 0.0), Color("#a8e063"), 3.0)           # esporos/folhas flutuando
+			_esf(r, 0.05, Vector3(0.4, 1.25, 0.0), Color("#c8f0e8"), 3.0)           # vento
+			_esf(r, 0.05, Vector3(0.0, 1.6, -0.3), Color("#a8895a"), 2.0)           # pedra
 			arma.rotation.x = 0.0
-			_cil(arma, 0.025, 0.025, 1.3, Vector3(0, 0.2, 0), Color("#8a5a2a"))
-			_esf(arma, 0.08, Vector3(0, 0.95, 0), Color("#ff9a5a"), 3.0)
+			_cil(arma, 0.03, 0.025, 1.3, Vector3(0, 0.2, 0), Color("#6a4a2a"))      # galho
+			_esf(arma, 0.09, Vector3(0, 0.95, 0), Color("#7bed4a"), 3.0)
 		"Ladino":
 			_caixa(r, Vector3(0.38, 0.16, 0.38), Vector3(0, 1.3, -0.01), cor.darkened(0.4))
 			_caixa(r, Vector3(0.42, 0.75, 0.06), Vector3(0, 0.85, -0.17), cor.darkened(0.5))
@@ -1493,6 +1498,7 @@ func _process(dt: float) -> void:
 	_camera(pp)
 	_heroi_atualizar(pp, dt)
 	_monstros_atualizar(pp, dt)
+	_aliados_atualizar(dt)
 	_recursos_atualizar(pp)
 	_camp_atualizar()
 	_npcs_atualizar()
@@ -1538,10 +1544,41 @@ func _camera(pp: Vector2) -> void:
 func _virar(no: Node3D, yaw_alvo: float, dt: float, vel: float) -> void:
 	no.rotation.y = lerp_angle(no.rotation.y, yaw_alvo, clampf(dt * vel, 0.0, 1.0))
 
+var aliado_nos: Array = []
+
+func _esqueleto_aliado() -> Node3D:
+	var osso := Color("#e8e4d0")
+	var r := _humano(osso, osso, osso.darkened(0.15), false)
+	_esf(r, 0.035, Vector3(-0.06, 1.2, 0.13), Color("#7dff9a"), 4.0)
+	_esf(r, 0.035, Vector3(0.06, 1.2, 0.13), Color("#7dff9a"), 4.0)
+	var arma: Node3D = r.get_node("bD").get_node("arma")
+	_caixa(arma, Vector3(0.05, 0.55, 0.03), Vector3(0, -0.3, 0), Color("#b8b8c0"))
+	r.scale = Vector3(0.85, 0.85, 0.85)
+	return r
+
+func _aliados_atualizar(dt: float) -> void:
+	var lst: Array = jogo.aliados
+	while aliado_nos.size() > lst.size():
+		var n_velho: Node3D = aliado_nos.pop_back()
+		n_velho.queue_free()
+	while aliado_nos.size() < lst.size():
+		var n_novo := _esqueleto_aliado()
+		add_child(n_novo)
+		aliado_nos.append(n_novo)
+	var t := Time.get_ticks_msec() / 1000.0
+	for i in lst.size():
+		var al: Dictionary = lst[i]
+		var no: Node3D = aliado_nos[i]
+		no.position = Vector3(float(al["x"]) / float(T), 0.0, float(al["y"]) / float(T))
+		no.rotation.y = lerp_angle(no.rotation.y, float(al["yaw"]), clampf(dt * 12.0, 0.0, 1.0))
+		var sw := sin(t * 9.0) * 0.6 if al["mov"] else 0.0
+		(no.get_node("pE") as Node3D).rotation.x = sw
+		(no.get_node("pD") as Node3D).rotation.x = -sw
+
 func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 	var P: Dictionary = jogo.P
 	var cls: String = P["cls"]
-	var chv_h: String = cls + String(P.get("escola", P.get("pacto", "")))
+	var chv_h: String = cls + String(P.get("escola", ""))
 	if heroi == null or heroi_cls != chv_h:
 		if heroi != null:
 			heroi.queue_free()

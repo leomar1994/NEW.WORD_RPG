@@ -45,6 +45,6 @@ A versão web está em `index.html` na raiz. Em Settings > Pages escolha "Deploy
 
 ## Magos (escolas) e novas classes
 - **Mago**: escolhe a escola na criação (Fogo, Gelo, Raio ou Gravidade): ajusta atributos, magia principal, cor do cajado e quais grimórios dropam. Demais magias vêm de grimórios.
-- **Bruxo**: faz pacto com Demônio, Fada ou Grande Antigo; as magias do pacto vêm com o nível e os espaços de magia voltam sozinhos (1 a cada 20 s).
-- **Feiticeiro**: escolhe 3 magias na criação e só terá essas; elas ganham dados de dano com o nível, mas ele tem poucos espaços de magia.
+- **Bruxo (necromante)**: Toque Sombrio, Drenar Vida, Erguer Esqueleto (aliados por 25 s, máx. 3), Nuvem Necrótica, Maldição (inimigos causam metade do dano), Explosão de Ossos e Legião dos Mortos. Poucos espaços de magia, mas recupera 1 ao matar um inimigo.
+- **Feiticeiro (natureza)**: escolhe 3 de 8 magias de vento, terra e plantas, buffs e debuffs (Rajada de Vento, Tornado, Lança de Pedra, Abalo da Terra, Espinhos, Esporos, Folhas Curativas, Pele de Casca). Só terá essas até o fim, mas ganham dados de dano com o nível; poucos espaços de magia.
 - Menu inicial: 1 Guerreiro, 2 Mago, 3 Ladino, 4 Clérigo, 5 Bruxo, 6 Feiticeiro, 7 Continuar.

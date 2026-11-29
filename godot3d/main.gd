@@ -152,15 +152,13 @@ func _mostrar_menu() -> void:
 	var cab := "⚔  REINOS DE PIXEL  (Godot)\nRPG de ação com regras de D&D 5e. Cada missão cumprida abre novas terras.\n\n"
 	if menu_etapa == "escola":
 		dlgl.text = cab + "Escola de magia do Mago:\n  1) Fogo (+INT +VIG)   2) Gelo (+INT +FÉ +RES)\n  3) Raio (+INT +DES)   4) Gravidade (+INT +MENTE)\n\n  Esc) voltar"
-	elif menu_etapa == "pacto":
-		dlgl.text = cab + "Com qual entidade o Bruxo fez o pacto?\n  1) Demônio (fogo infernal)\n  2) Fada (atordoa e cura)\n  3) Grande Antigo (puxa e prende)\n\n  Esc) voltar"
 	elif menu_etapa == "fei":
 		var nomes := ""
 		for n in menu_fei:
 			nomes += Data.HAB[n]["n"] + "  "
-		dlgl.text = cab + "Feiticeiro: escolha 3 magias. Só terá essas até o fim do jogo,\nmas elas ficam mais fortes a cada nível (poucos espaços de magia).\n  1) Mísseis Arcanos   2) Dardo de Fogo   3) Lança de Gelo\n  4) Descarga   5) Peso Esmagador   6) Escudo Místico\n\nEscolhidas (%d/3): %s\n  Esc) voltar" % [menu_fei.size(), nomes]
+		dlgl.text = cab + "Feiticeiro da natureza: escolha 3 magias. Só terá essas até o fim\ndo jogo, mas elas ficam mais fortes a cada nível (poucos espaços).\n  1) Rajada de Vento   2) Tornado   3) Lança de Pedra   4) Abalo da Terra\n  5) Espinhos (prende)   6) Esporos (debuff)   7) Folhas Curativas   8) Pele de Casca (buff)\n\nEscolhidas (%d/3): %s\n  Esc) voltar" % [menu_fei.size(), nomes]
 	else:
-		dlgl.text = cab + "Escolha a classe:\n  1) Guerreiro   2) Mago   3) Ladino   4) Clérigo\n  5) Bruxo   6) Feiticeiro" + ("\n\n  7) Continuar jogo salvo (%s nv %d)" % [_info_save()[0], _info_save()[1]] if _tem_save() else "")
+		dlgl.text = cab + "Escolha a classe:\n  1) Guerreiro   2) Mago   3) Ladino   4) Clérigo\n  5) Bruxo (necromante)   6) Feiticeiro (natureza)" + ("\n\n  7) Continuar jogo salvo (%s nv %d)" % [_info_save()[0], _info_save()[1]] if _tem_save() else "")
 
 func _menu_tecla(k: int) -> void:
 	if k == KEY_ESCAPE and menu_etapa != "":
@@ -174,14 +172,8 @@ func _menu_tecla(k: int) -> void:
 			menu_etapa = ""
 			_novo_jogo("Mago", {"escola": esc[k]})
 		return
-	if menu_etapa == "pacto":
-		var pc := {KEY_1: "demonio", KEY_2: "fada", KEY_3: "antigo"}
-		if pc.has(k):
-			menu_etapa = ""
-			_novo_jogo("Bruxo", {"pacto": pc[k]})
-		return
 	if menu_etapa == "fei":
-		var fk := {KEY_1: 0, KEY_2: 1, KEY_3: 2, KEY_4: 3, KEY_5: 4, KEY_6: 5}
+		var fk := {KEY_1: 0, KEY_2: 1, KEY_3: 2, KEY_4: 3, KEY_5: 4, KEY_6: 5, KEY_7: 6, KEY_8: 7}
 		if fk.has(k):
 			var id: String = Data.FEI_POOL[fk[k]]
 			if menu_fei.has(id):
@@ -202,9 +194,7 @@ func _menu_tecla(k: int) -> void:
 		_mostrar_menu()
 	elif k == KEY_3: _novo_jogo("Ladino")
 	elif k == KEY_4: _novo_jogo("Clérigo")
-	elif k == KEY_5:
-		menu_etapa = "pacto"
-		_mostrar_menu()
+	elif k == KEY_5: _novo_jogo("Bruxo")
 	elif k == KEY_6:
 		menu_etapa = "fei"
 		menu_fei = []
@@ -230,6 +220,7 @@ func _novo_jogo(cls: String, opt := {}) -> void:
 	for ok in opt:
 		P[ok] = opt[ok]
 	P["regen"] = 0.0
+	aliados = []
 	P["slots"] = _slots_max()
 	bau = {}
 	aba = 0
@@ -310,6 +301,7 @@ func _carregar() -> void:
 		P[kk] = 0.0
 	if not P.has("gri"):
 		P["gri"] = []
+	aliados = []
 	if P["cls"] == "Mago" and not P.has("escola"):
 		P["escola"] = "fogo"
 	P["regen"] = 0.0
@@ -700,6 +692,8 @@ func _recompensa_morte(m: Dictionary) -> void:
 			mis["n"] += 1
 			if int(mis["n"]) >= int(mis["qtd"]):
 				_concluir_missao()
+		if P["cls"] == "Bruxo":
+			P["slots"] = mini(_slots_max(), int(P["slots"]) + 1)   # colhe a alma do inimigo
 		_subir_nivel()
 
 # Raridade: quanto mais forte o monstro, maior a chance de peças raras (skills únicas).
@@ -773,14 +767,14 @@ func _cor_conj() -> Color:
 	if P["cls"] == "Mago":
 		return Color(Data.ESCOLAS[P.get("escola", "fogo")]["cor"])
 	if P["cls"] == "Bruxo":
-		return Color(Data.PACTOS[P.get("pacto", "demonio")]["cor"])
+		return Color("#7dff9a")
 	return Color("#ff9a3a")
 
-# magia do botão principal (Mago: da escola; Bruxo: do pacto; Feiticeiro: a 1ª escolhida)
+# magia do botão principal (Mago: da escola; Bruxo: Toque Sombrio; Feiticeiro: a 1ª escolhida)
 func _basico() -> String:
 	match P["cls"]:
 		"Mago": return String(Data.ESCOLAS[P.get("escola", "fogo")]["basico"])
-		"Bruxo": return String(Data.PACTOS[P.get("pacto", "demonio")]["basico"])
+		"Bruxo": return "n_toque"
 		"Feiticeiro": return String(P["fei"][0]) if P.get("fei", []).size() > 0 else ""
 	return ""
 
@@ -1244,8 +1238,6 @@ func _habs_da_classe() -> Array:
 			continue
 		if H.has("esc") and H["esc"] != "todas" and H["esc"] != P.get("escola", ""):
 			continue
-		if H.has("pacto") and H["pacto"] != P.get("pacto", ""):
-			continue
 		if H.get("fei", false) and not P.get("fei", []).has(id):
 			continue
 		r.append(id)
@@ -1364,11 +1356,29 @@ func _aoe(centro: Vector2, raio: float, n: int, faces: int, extra := 0, atordoa 
 		hit += 1
 	return hit
 
+# aplica empurrão, veneno e enfraquecimento aos monstros vivos num raio
+func _efeitos_area(centro: Vector2, raio: float, H: Dictionary, origem: Vector2) -> void:
+	for o in mons:
+		if o["morto"] != 0 or Vector2(o["x"] - centro.x, o["y"] - centro.y).length() > T * raio:
+			continue
+		if H.get("dot", null) != null:
+			o["dot_t"] = float(H["dot"][1])
+			o["dot_d"] = int(H["dot"][0]) + floori(int(P["nivel"]) / 3.0)
+			o["dot_acc"] = 0.0
+		if H.get("fraco", false):
+			o["fraco"] = 12.0
+		if H.get("empurra", false):
+			var dv := Vector2(o["x"] - origem.x, o["y"] - origem.y)
+			if dv.length() > 1.0:
+				var np := Vector2(o["x"], o["y"]) + dv.normalized() * T * 2.0
+				if _livre(np.x, np.y):
+					o["x"] = np.x
+					o["y"] = np.y
+
 func _cast_generico(id: String, H: Dictionary) -> bool:
 	var pos := Vector2(P["x"], P["y"])
-	var fr := Vector2(sin(float(P["rumo"])), cos(float(P["rumo"])))
 	var cor := Color(String(H.get("cor", "#ffffff")))
-	var est: String = "car" if P["cls"] != "Mago" else "int"
+	var est: String = "int" if P["cls"] == "Mago" else "car"
 	var n := int(H["dados"][0]) + (_dados_extra() if int(H["dados"][0]) > 0 else 0)
 	var fc := int(H["dados"][1])
 	var mod := Data.modv(int(P["a"][est]))
@@ -1378,25 +1388,46 @@ func _cast_generico(id: String, H: Dictionary) -> bool:
 	var alc := float(H.get("alc", 7.0))
 	var total := 0
 	if tipo == "buff":
-		P["escudo"] = 8.0
-		_log("🛡 %s: +5 de CA por 8 s." % H["n"], "#74b9ff")
+		P["escudo"] = float(H.get("dur", 8.0))
+		_log("🛡 %s: +5 de CA por %d s." % [H["n"], int(P["escudo"])], "#74b9ff")
 		return true
+	if tipo == "cura":
+		var cu0 := Data.dados(n, fc) + mod
+		P["pv"] = mini(int(P["pvmax"]), int(P["pv"]) + cu0)
+		_flutuar(pos + Vector2(0, -20), "+%d" % cu0, "#2ecc71")
+		_sangue(pos, 30, cor)
+		_log("🌿 %s: +%d PV" % [H["n"], cu0], "#7bed9f")
+		return true
+	if tipo == "invoca":
+		_invocar(int(H.get("qtd", 1)))
+		_sangue(pos, 40, cor)
+		_log("💀 %s!" % H["n"], "#9be0b0")
+		return true
+	var alvo_pos := pos
 	if tipo == "self":
 		P["atq_t"] = 0.4
 		_sangue(pos, 40, cor)
-		total = _aoe(pos, raio, n, fc, mod, stun)
+		if n > 0:
+			total = _aoe(pos, raio, n, fc, mod, stun)
+		_efeitos_area(pos, raio, H, pos)
 	else:
 		var al = _alvo_perto(alc)
 		if al == null:
 			return false
 		var ap := Vector2(al["x"], al["y"])
+		alvo_pos = ap
 		P["atq_t"] = 0.4
 		_projetil(pos, ap, cor)
 		_sangue(ap, 26, cor)
 		if tipo == "alvo":
-			_ferir(al, maxi(1, Data.dados(n, fc) + mod))
+			var dmg := maxi(1, Data.dados(n, fc) + mod)
+			_ferir(al, dmg)
 			if stun > 0.0:
 				al["cd"] = stun
+			if H.get("drena", false):
+				var cu := maxi(1, dmg / 2)
+				P["pv"] = mini(int(P["pvmax"]), int(P["pv"]) + cu)
+				_flutuar(pos + Vector2(0, -20), "+%d" % cu, "#2ecc71")
 			total = 1
 		elif tipo == "multi":
 			for i in 3 + floori(_dados_extra() / 2.0):
@@ -1414,13 +1445,64 @@ func _cast_generico(id: String, H: Dictionary) -> bool:
 						if _livre(np.x, np.y):
 							o["x"] = np.x
 							o["y"] = np.y
-			total = _aoe(ap, raio, n, fc, mod, stun)
-	if H.has("cura"):
-		var cu := Data.dados(int(H["cura"][0]), int(H["cura"][1]))
-		P["pv"] = mini(int(P["pvmax"]), int(P["pv"]) + cu)
-		_flutuar(pos + Vector2(0, -20), "+%d" % cu, "#2ecc71")
-	_log("✨ %s: %d alvo(s)." % [H["n"], total], "#c9a0ff")
+			if n > 0:
+				total = _aoe(ap, raio, n, fc, mod, stun)
+			elif stun > 0.0:
+				for o in mons:
+					if o["morto"] == 0 and Vector2(o["x"] - ap.x, o["y"] - ap.y).length() <= T * raio:
+						o["cd"] = stun
+			_efeitos_area(ap, raio, H, pos)
+		if tipo == "alvo":
+			_efeitos_area(ap, 0.6, H, pos)
+	_log("✨ %s: %d alvo(s) atingidos." % [H["n"], total] if n > 0 or tipo == "alvo" else "✨ %s lançada." % H["n"], "#c9a0ff")
 	return true
+
+# ----- esqueletos aliados (Bruxo/necromante)
+var aliados: Array = []
+
+func _invocar(q: int) -> void:
+	for i in q:
+		if aliados.size() >= 3:
+			aliados.pop_front()
+		var ang := randf() * TAU
+		aliados.append({"x": float(P["x"]) + cos(ang) * T * 1.2, "y": float(P["y"]) + sin(ang) * T * 1.2, "dur": 25.0, "cd": 0.0, "yaw": float(P["rumo"]), "mov": false})
+
+func _aliados_tick(dt: float) -> void:
+	if aliados.is_empty():
+		return
+	for al in aliados:
+		al["dur"] = float(al["dur"]) - dt
+		al["cd"] = maxf(0.0, float(al["cd"]) - dt)
+	aliados = aliados.filter(func(a): return float(a["dur"]) > 0.0)
+	for al in aliados:
+		var p := Vector2(al["x"], al["y"])
+		var alvo = null
+		var bd := T * 10.0
+		for m in mons:
+			if m["morto"] != 0:
+				continue
+			var dd := p.distance_to(Vector2(m["x"], m["y"]))
+			if dd < bd:
+				bd = dd
+				alvo = m
+		al["mov"] = false
+		if alvo != null and bd <= T * 1.1:
+			var dv := Vector2(alvo["x"], alvo["y"]) - p
+			al["yaw"] = atan2(dv.x, dv.y)
+			if float(al["cd"]) <= 0.0:
+				al["cd"] = 1.0
+				_ferir(alvo, Data.dados(1, 6) + int(P["nivel"]))
+			continue
+		var meta := Vector2(alvo["x"], alvo["y"]) if alvo != null else Vector2(P["x"], P["y"])
+		if alvo == null and p.distance_to(meta) < T * 2.2:
+			continue
+		var dir := (meta - p).normalized()
+		var np := p + dir * 85.0 * dt
+		if _livre(np.x, np.y):
+			al["x"] = np.x
+			al["y"] = np.y
+			al["yaw"] = atan2(dir.x, dir.y)
+			al["mov"] = true
 
 func _usar_hab(id: String, ext := false) -> void:
 	if parado or P["pv"] <= 0 or not Data.HAB.has(id):
@@ -1733,6 +1815,8 @@ func _monstro_ataca(m: Dictionary) -> void:
 	var dm: int = Data.dados(int(M["dano"][0]), int(M["dano"][1])) + int(M["dano"][2])
 	if dado == 20:
 		dm += Data.dados(int(M["dano"][0]), int(M["dano"][1]))
+	if float(m.get("fraco", 0.0)) > 0.0:
+		dm = maxi(1, dm / 2)
 	if bloq:
 		dm = maxi(1, dm / 2)
 	elif _teste("acrobacia", 18, false)["ok"]:
@@ -2074,9 +2158,10 @@ func _process(dt: float) -> void:
 	P["dano_t"] = max(0.0, P["dano_t"] - dt)
 	for tk in ["surto", "escudo", "esq", "bencao", "sangria"]:
 		P[tk] = maxf(0.0, float(P.get(tk, 0.0)) - dt)
+	_aliados_tick(dt)
 	if P["cls"] == "Bruxo":
 		P["regen"] = float(P.get("regen", 0.0)) + dt
-		if P["regen"] >= 20.0:
+		if P["regen"] >= 30.0:
 			P["regen"] = 0.0
 			P["slots"] = mini(_slots_max(), int(P["slots"]) + 1)
 	for ck in P["cds"].keys():
@@ -2138,6 +2223,15 @@ func _process(dt: float) -> void:
 		m["cd"] = max(0.0, m["cd"] - dt)
 		m["flash"] = max(0.0, float(m.get("flash", 0.0)) - dt)
 		m["atq_t"] = max(0.0, float(m.get("atq_t", 0.0)) - dt)
+		m["fraco"] = maxf(0.0, float(m.get("fraco", 0.0)) - dt)
+		if float(m.get("dot_t", 0.0)) > 0.0:
+			m["dot_t"] = float(m["dot_t"]) - dt
+			m["dot_acc"] = float(m.get("dot_acc", 0.0)) + dt
+			if m["dot_acc"] >= 1.0:
+				m["dot_acc"] = float(m["dot_acc"]) - 1.0
+				_ferir(m, int(m.get("dot_d", 2)))
+				if m["morto"] != 0:
+					continue
 		var mp := Vector2(m["x"], m["y"])
 		# alvo: o jogador mais próximo (anfitrião ou remoto)
 		var alvo_pos := pp
