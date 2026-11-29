@@ -25,6 +25,8 @@ var parado := true
 var tela := "menu"
 var mundo: Node3D
 var som: Node
+var narr: Node
+var rede: Node
 var noite_v := 0.0
 var hud: Label
 var logl: Label
@@ -53,6 +55,15 @@ var bau_pos := Vector2((VX + 2.2) * T, (VY + 1.6) * T)
 func _ready() -> void:
 	randomize()
 	fonte = ThemeDB.fallback_font
+	rede = Node.new()
+	rede.set_script(load("res://rede.gd"))
+	rede.set("jogo", self)
+	rede.name = "Rede"
+	add_child(rede)
+	narr = Node.new()
+	narr.set_script(load("res://narrador.gd"))
+	narr.set("jogo", self)
+	add_child(narr)
 	som = Node.new()
 	som.set_script(load("res://som.gd"))
 	add_child(som)
@@ -385,6 +396,8 @@ func _concluir_missao() -> void:
 	P["ouro"] += int(m["ouro"])
 	_log("📜 Missão cumprida: %s (+%d XP, +%d ouro)" % [m["titulo"], m["xp"], m["ouro"]], "#f1c40f")
 	_log("“%s”" % m["epilogo"], "#c9a24a")
+	var terra: String = String(m["nova"]["nome"]) if m["nova"] != null else "o vale"
+	narr.narrar("missao", "%s|O herói (%s nível %d) acabou de cumprir a missão '%s'. Epílogo: %s. Uma nova terra foi revelada: %s." % [terra, P["cls"], P["nivel"], m["titulo"], m["epilogo"], terra])
 	for mo in mons:
 		mo["missao"] = false
 	feitas += 1
@@ -408,6 +421,7 @@ func _subir_nivel() -> void:
 		P["pv"] = P["pvmax"]
 		P["slots"] = _slots_max()
 		_log("⭐ Nível %d! PV máx +%d" % [P["nivel"], g], "#f1c40f")
+		narr.narrar("nivel", "O herói (%s) alcançou o nível %d." % [P["cls"], P["nivel"]])
 		_flutuar(Vector2(P["x"], P["y"] - 30), "NÍVEL %d" % P["nivel"], "#f1c40f")
 
 func _slots_max() -> int:
@@ -873,6 +887,7 @@ func _monstro_ataca(m: Dictionary) -> void:
 		for mo in mons:
 			mo["aggro"] = false
 		som.tocar("morte")
+		narr.narrar("morte", "O herói (%s nível %d) caiu em combate contra %s, mas acordou junto à fogueira da vila." % [P["cls"], P["nivel"], M["n"]])
 		_log("☠ Você caiu! Perdeu %d ouro e acordou na fogueira." % perda, "#e74c3c")
 
 # ===================== NPCs =====================
@@ -1111,6 +1126,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_MINUS, KEY_KP_SUBTRACT: zoom = clampf(zoom + 1.5, 6.0, 26.0)
 		KEY_EQUAL, KEY_KP_ADD: zoom = clampf(zoom - 1.5, 6.0, 26.0)
 		KEY_F9: _salvar(true)
+		KEY_F10: rede.hospedar()
+		KEY_F11: rede.entrar()
 		KEY_K: mundo.call("alternar_vitrine")
 		KEY_M: minimapa.set("grande", not minimapa.get("grande"))
 

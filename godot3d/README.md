@@ -8,3 +8,14 @@ botão direito (ou Shift) defende com o escudo (metade do dano, +4 de CA, anda m
 1..9 e 0 = habilidades e itens; E ou clique no NPC para falar; M mapa.
 
 Status: testado no Godot 4.7.2 (vila, herói, NPCs, árvores, água, combate). Monstros 3D de perto ainda sem captura de tela.
+
+## Teclas e recursos extras (Godot 3D)
+- **F9** salva · salva sozinho a cada 30 s e ao fechar · no menu, **5** continua o jogo salvo (`user://reinos_save.dat`).
+- **K** mostra todos os monstros ao redor da fogueira.
+- **F10** hospeda (porta UDP 7777) · **F11** entra; o IP do anfitrião fica em `user://ip.txt` (padrão 127.0.0.1). Posição e animação dos jogadores são sincronizadas.
+- **Narrador por IA**: coloque a chave da Anthropic na variável `ANTHROPIC_API_KEY` ou em `user://anthropic_key.txt`. Sem chave, usa frases prontas.
+- Sons gerados por código (`som.gd`); ícones dos itens desenhados em `hud.gd`.
+- Arte CC0: Quaternius (Medieval Village MegaKit, lobo), OpenGameArt (Campfire - Branches), Mixamo (personagens/animações).
+
+## GitHub Pages
+A versão web está em `index.html` na raiz. Em Settings > Pages escolha "Deploy from a branch", branch `main`, pasta `/ (root)`.

@@ -567,6 +567,43 @@ func _montar_casas() -> void:
 			_ponha(no, "Prop_Crate", Vector3(cx + w - 0.5, 0, cy + h + 0.6), 0.4, Vector3(0.45, 0.45, 0.45), mats_casa)
 
 var vitrine: Node3D = null
+var remotos := {}
+
+# Jogadores da rede: aparecem como bonecos com nome e classe.
+func _remotos_atualizar() -> void:
+	var rd = jogo.rede
+	if rd == null:
+		return
+	var js: Dictionary = rd.jogadores
+	for id in js.keys():
+		var j: Dictionary = js[id]
+		if not remotos.has(id):
+			var no := Node3D.new()
+			add_child(no)
+			var corpo := _modelo_glb("res://modelos/heroi_%s_mixamo.fbx" % _slug(str(j["cls"])), 1.7) if ResourceLoader.exists("res://modelos/heroi_%s_mixamo.fbx" % _slug(str(j["cls"]))) else null
+			if corpo == null:
+				corpo = Node3D.new()
+				_cil(corpo, 0.22, 0.25, 1.4, Vector3(0, 0.7, 0), Color("#4a90d9"))
+				_esf(corpo, 0.2, Vector3(0, 1.55, 0), Color("#d9b48a"))
+			no.add_child(corpo)
+			var et := _etiqueta("Jogador %s · %s" % [str(id), str(j["cls"])], 32, Color("#9ad8ff"))
+			et.position = Vector3(0, 2.2, 0)
+			no.add_child(et)
+			remotos[id] = {"no": no, "corpo": corpo}
+		var r: Dictionary = remotos[id]
+		var n3: Node3D = r["no"]
+		var alvo := Vector3(float(j["x"]) / Data.T, 0, float(j["y"]) / Data.T)
+		var d := alvo - n3.position
+		if d.length() > 0.02:
+			n3.rotation.y = lerp_angle(n3.rotation.y, atan2(d.x, d.z), 0.3)
+		n3.position = n3.position.lerp(alvo, 0.35)
+		var c3: Node3D = r["corpo"]
+		if c3.has_meta("glb"):
+			_anim_glb(c3, "atacar" if float(j["atq"]) > 0.0 else ("defender" if bool(j["def"]) else ("andar" if bool(j["mov"]) else "idle")))
+	for id in remotos.keys():
+		if not js.has(id):
+			(remotos[id]["no"] as Node3D).queue_free()
+			remotos.erase(id)
 var tochas: Array = []
 
 func _tocha(pos: Vector3) -> void:
@@ -1431,6 +1468,7 @@ func _process(dt: float) -> void:
 	_npcs_atualizar()
 	_casas_atualizar(pp, dt)
 	_vitrine_atualizar()
+	_remotos_atualizar()
 	_efeitos()
 
 func _luzes(pp: Vector2) -> void:
