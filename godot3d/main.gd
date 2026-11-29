@@ -349,7 +349,7 @@ func _novo_jogo(cls: String, opt := {}) -> void:
 	print("[tempo] novo jogo (gerar mapa e monstros): ", Time.get_ticks_msec() - tn, " ms")
 	_log("Bem-vindo! A Guilda (porta de baixo da vila) tem uma missão. Cada missão cumprida abre novas terras.", "#f1c40f")
 	_salvar()
-	_log("Controles: W anda, S recua, A/D giram o personagem e a câmera. Mouse: clique ataca/coleta, roda dá zoom. Dica: aperte E perto de árvores, minérios e ervas para coletar. Crie um Kit de Acampamento (bolsa > Criar) para descansar em terras distantes.", "#c9a24a")
+	_log("Controles: W anda, S recua, A/D andam de lado. Segure o botão direito do mouse e arraste para girar a câmera. Mouse: clique ataca/coleta, roda dá zoom. Dica: aperte E perto de árvores, minérios e ervas para coletar. Crie um Kit de Acampamento (bolsa > Criar) para descansar em terras distantes.", "#c9a24a")
 
 # ===================== SALVAR / CARREGAR =====================
 var arq_save := "user://reinos_save.dat"
@@ -2288,23 +2288,22 @@ func _process(dt: float) -> void:
 	P["mov"] = false
 	P["vel"] = 0.0
 	if dlg == "" and P["pv"] > 0:
-		# A/D giram o personagem (e a câmera acompanha); W anda para a frente, S para trás
+		# W anda, S recua, A/D andam de lado. A câmera só gira arrastando com o botão direito do mouse.
 		var gira := 0.0
 		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): gira += 1.0
 		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): gira -= 1.0
 		var fw := 0.0
 		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): fw += 1.0
 		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): fw -= 1.0
-		if gira != 0.0 and colh == null:
-			P["rumo"] = wrapf(float(P["rumo"]) + gira * 2.4 * dt, -PI, PI)
-		if fw != 0.0:
+		if fw != 0.0 or gira != 0.0:
 			var base := (60.0 if P.get("def", false) else 110.0) * (0.65 if carga() > capacidade() else 1.0)
-			var vel := base if fw > 0.0 else base * 0.6
+			var vel := base if fw > 0.0 else (base * 0.6 if fw < 0.0 else base * 0.8)
 			P["mov"] = true
 			P["vel"] = vel
 			P["anim"] += dt * 10.0 * (vel / 110.0)
-			var dir := Vector2(sin(float(P["rumo"])), cos(float(P["rumo"]))) * fw
-			var v := dir * vel * dt
+			var rr := float(P["rumo"])
+			var dir := Vector2(sin(rr), cos(rr)) * fw + Vector2(cos(rr), -sin(rr)) * gira
+			var v := dir.normalized() * vel * dt
 			if _livre(P["x"] + v.x, P["y"]):
 				P["x"] += v.x
 			if _livre(P["x"], P["y"] + v.y):
