@@ -23,3 +23,4 @@ A versão web está em `index.html` na raiz. Em Settings > Pages escolha "Deploy
 ## Coleta e acampamento
 - **E** perto de árvores, veios de minério, cactos, ervas e ossadas: fique parado até a barra concluir (o personagem golpeia). Os recursos renascem depois de alguns minutos.
 - **Kit de Acampamento** (madeira 4, pano 2, couro 2; criado na vila): coloque na barra 0-9 e use fora da vila. Cria uma zona segura (raio ~4,5 tiles) por 4 minutos: monstros ignoram você, a vida volta rápido, os espaços de magia voltam aos poucos e dá para criar itens.
+- **Ferramentas** (aba Criar da bolsa; basta tê-las na bolsa): Machado e Picareta *Simples* (madeira + osso) coletam 25% mais rápido; os *de Ferro* coletam 50% mais rápido e rendem +1 por coleta. Veios de minério **exigem picareta**; árvores sem machado levam 60% mais tempo.

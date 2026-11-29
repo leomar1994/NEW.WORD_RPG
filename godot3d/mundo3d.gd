@@ -1895,7 +1895,8 @@ func _recursos_atualizar(pp: Vector2) -> void:
 			if colh != null and is_same(colh["no"], n):
 				rot.text = "%s... %d%%" % [R["verbo"], int(float(colh["t"]) / float(colh["dur"]) * 100.0)]
 			else:
-				rot.text = "E · %s %s" % [R["verbo"], R["n"]]
+				var sem: bool = R.get("exige", false) and jogo.melhor_ferramenta(R["ferr"]).is_empty()
+				rot.text = "E · %s %s%s" % [R["verbo"], R["n"], " (precisa de %s)" % R["ferr"] if sem else ""]
 		else:
 			rot.visible = false
 

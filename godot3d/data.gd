@@ -110,6 +110,10 @@ const OBJ := {
 	"gibao_couro": {"n": "Gibão de Couro", "t": "armadura", "p": 3.0, "ca": 1},
 	"cota_malha": {"n": "Cota de Malha", "t": "armadura", "p": 8.0, "ca": 2},
 	"armadura_placas": {"n": "Armadura de Placas", "t": "armadura", "p": 14.0, "ca": 3},
+	"machado_simples": {"n": "Machado Simples", "t": "ferramenta", "p": 2.0, "ferr": "machado", "mult": 0.75, "bonus": 0},
+	"machado_ferro": {"n": "Machado de Ferro", "t": "ferramenta", "p": 3.0, "ferr": "machado", "mult": 0.5, "bonus": 1},
+	"picareta_simples": {"n": "Picareta Simples", "t": "ferramenta", "p": 2.0, "ferr": "picareta", "mult": 0.75, "bonus": 0},
+	"picareta_ferro": {"n": "Picareta de Ferro", "t": "ferramenta", "p": 3.0, "ferr": "picareta", "mult": 0.5, "bonus": 1},
 	"acampamento": {"n": "Kit de Acampamento", "t": "consumo", "p": 2.0, "d": "Monta um acampamento seguro por 4 min (fora da vila)"},
 	"mochila_pequena": {"n": "Mochila Pequena", "t": "mochila", "p": 1.0, "cap": 10, "red": 0.10},
 	"mochila_media": {"n": "Mochila Média", "t": "mochila", "p": 2.0, "cap": 20, "red": 0.20},
@@ -129,6 +133,10 @@ const RECEITAS := [
 	{"r": "adaga_aco", "i": {"ferro": 2, "couro": 1}},
 	{"r": "maca_ferro", "i": {"ferro": 4, "madeira": 2}},
 	{"r": "cajado_runico", "i": {"madeira": 3, "osso": 2, "erva": 2}},
+	{"r": "machado_simples", "i": {"madeira": 3, "osso": 1}},
+	{"r": "picareta_simples", "i": {"madeira": 3, "osso": 2}},
+	{"r": "machado_ferro", "i": {"ferro": 3, "madeira": 2}},
+	{"r": "picareta_ferro", "i": {"ferro": 3, "madeira": 2, "couro": 1}},
 	{"r": "acampamento", "i": {"madeira": 4, "pano": 2, "couro": 2}},
 	{"r": "mochila_pequena", "i": {"couro": 5, "pano": 2}},
 	{"r": "mochila_media", "i": {"couro": 10, "pano": 4}},
@@ -140,8 +148,8 @@ const R_VILA := 20.0
 
 # recursos coletáveis (E perto do recurso): t = segundos para colher, resp = segundos para renascer
 const RECURSOS := {
-	"arvore": {"n": "Árvore", "verbo": "Cortar", "item": "madeira", "q": [2, 4], "t": 1.8, "resp": 150},
-	"minerio": {"n": "Veio de Minério", "verbo": "Minerar", "item": "ferro", "q": [1, 3], "t": 2.4, "resp": 180},
+	"arvore": {"n": "Árvore", "verbo": "Cortar", "ferr": "machado", "exige": false, "item": "madeira", "q": [2, 4], "t": 1.8, "resp": 150},
+	"minerio": {"n": "Veio de Minério", "verbo": "Minerar", "ferr": "picareta", "exige": true, "item": "ferro", "q": [1, 3], "t": 2.4, "resp": 180},
 	"cacto": {"n": "Cacto", "verbo": "Colher", "item": "erva", "q": [2, 3], "t": 1.2, "resp": 120},
 	"tesouro": {"n": "Ossada Antiga", "verbo": "Vasculhar", "item": "osso", "q": [1, 2], "t": 1.6, "resp": 240, "ouro": [10, 35]},
 	"erva": {"n": "Moita de Ervas", "verbo": "Colher", "item": "erva", "q": [2, 4], "t": 1.0, "resp": 100},

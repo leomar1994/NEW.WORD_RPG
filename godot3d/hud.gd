@@ -113,6 +113,14 @@ func _icone(id: String, r: Rect2) -> void:
 			_poli([P.call(0.3, 0.12), P.call(0.7, 0.12), P.call(0.92, 0.28), P.call(0.78, 0.45), P.call(0.74, 0.9), P.call(0.26, 0.9), P.call(0.22, 0.45), P.call(0.08, 0.28)], cor2)
 			draw_line(P.call(0.5, 0.2), P.call(0.5, 0.88), cor2.darkened(0.35), 1.5)
 			draw_arc(P.call(0.5, 0.12), w * 0.12, 0, PI, 8, cor2.darkened(0.4), 2.0)
+		"machado_simples", "machado_ferro":
+			var lam := Color("#8a96a0") if id == "machado_ferro" else Color("#9a9a8a")
+			draw_line(P.call(0.3, 0.85), P.call(0.65, 0.25), Color("#7a4a1a"), 4.0)
+			_poli([P.call(0.55, 0.2), P.call(0.85, 0.3), P.call(0.8, 0.55), P.call(0.62, 0.42)], lam)
+		"picareta_simples", "picareta_ferro":
+			var lam2 := Color("#8a96a0") if id == "picareta_ferro" else Color("#9a9a8a")
+			draw_line(P.call(0.3, 0.9), P.call(0.65, 0.3), Color("#7a4a1a"), 4.0)
+			draw_arc(P.call(0.62, 0.45), w * 0.32, PI * 1.1, PI * 1.9, 10, lam2, 4.0)
 		"acampamento":
 			_poli([P.call(0.5, 0.12), P.call(0.9, 0.85), P.call(0.1, 0.85)], Color("#cdbb8f"))
 			_poli([P.call(0.5, 0.45), P.call(0.65, 0.85), P.call(0.35, 0.85)], Color("#2a1c12"))
@@ -240,7 +248,7 @@ func _bolsa() -> void:
 	elif jogo.aba == 1:
 		dica = "Clique em um item equipado para guardá-lo na bolsa"
 	elif jogo.aba == 2:
-		dica = "Criar exige estar perto da fogueira da vila"
+		dica = "Criar exige estar na vila ou num acampamento"
 	else:
 		dica = "Clique: guardar 1 · Botão direito: pegar 1 · Shift: tudo"
 	if jogo.aba == 3 and not jogo.bau_perto():

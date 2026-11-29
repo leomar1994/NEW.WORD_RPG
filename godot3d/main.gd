@@ -793,6 +793,8 @@ func _desc(k: String) -> String:
 		return "+%d dano · %.1f kg" % [int(o["dano"]), float(o["p"])]
 	if t == "armadura":
 		return "+%d CA · %.1f kg" % [int(o["ca"]), float(o["p"])]
+	if t == "ferramenta":
+		return "%s: coleta %d%% mais rápida%s · %.1f kg" % [String(o["ferr"]).capitalize(), int((1.0 - float(o["mult"])) * 100.0), (", +%d por coleta" % int(o["bonus"])) if int(o["bonus"]) > 0 else "", float(o["p"])]
 	if t == "mochila":
 		return "+%d capacidade, -%d%% peso · %.1f kg" % [int(o["cap"]), int(float(o["red"]) * 100.0), float(o["p"])]
 	return "Material · %.1f kg" % float(o["p"])
@@ -926,6 +928,16 @@ func _no_perto():
 			melhor = n
 	return melhor
 
+# melhor ferramenta do tipo ("machado"/"picareta") na bolsa; {} se não houver
+func melhor_ferramenta(tp: String) -> Dictionary:
+	var melhor := {}
+	for k in Data.OBJ:
+		var o: Dictionary = Data.OBJ[k]
+		if o["t"] == "ferramenta" and o["ferr"] == tp and int(P["inv"][k]) > 0:
+			if melhor.is_empty() or float(o["mult"]) < float(melhor["mult"]):
+				melhor = o
+	return melhor
+
 func _iniciar_coleta() -> bool:
 	if colh != null:
 		return true
@@ -933,7 +945,14 @@ func _iniciar_coleta() -> bool:
 	if n == null:
 		return false
 	var R: Dictionary = Data.RECURSOS[n["tipo"]]
-	colh = {"no": n, "t": 0.0, "dur": float(R["t"]), "golpe": 0.0}
+	var f: Dictionary = {}
+	if R.has("ferr"):
+		f = melhor_ferramenta(R["ferr"])
+	if f.is_empty() and R.get("exige", false):
+		_log("⛏ Você precisa de uma %s (bolsa > Criar)." % R["ferr"], "#e74c3c")
+		return true
+	var dur := float(R["t"]) * (float(f["mult"]) if not f.is_empty() else (1.6 if R.has("ferr") else 1.0))
+	colh = {"no": n, "t": 0.0, "dur": dur, "golpe": 0.0, "bonus": int(f["bonus"]) if not f.is_empty() else 0}
 	P["face"] = 1 if n["x"] > P["x"] else -1
 	_log("⛏ %s: %s... (fique parado)" % [R["verbo"], R["n"]], "#f39c12")
 	return true
@@ -956,7 +975,7 @@ func _coleta_tick(dt: float) -> void:
 		_sangue(Vector2(n["x"], n["y"]), 3, cc)
 	if colh["t"] >= colh["dur"]:
 		var R: Dictionary = Data.RECURSOS[n["tipo"]]
-		var q := randi_range(int(R["q"][0]), int(R["q"][1]))
+		var q := randi_range(int(R["q"][0]), int(R["q"][1])) + int(colh["bonus"])
 		var it: String = R["item"]
 		if _dar(it, q):
 			_log("🎒 Coletou: %s ×%d" % [Data.OBJ[it]["n"], q], "#f39c12")
@@ -1258,6 +1277,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 				P["y"] = float(n2["y"])
 				P["inv"]["acampamento"] += 1
 				P["barra"][4] = "acampamento"
+				for mk in {"madeira": 6, "osso": 3, "ferro": 3, "couro": 1}:
+					P["inv"][mk] += {"madeira": 6, "osso": 3, "ferro": 3, "couro": 1}[mk]
 				_log("🧪 Teste: teleportado até %s." % Data.RECURSOS[n2["tipo"]]["n"], "#a29bfe")
 		KEY_Q: ajuste_on = not ajuste_on
 		KEY_R:
