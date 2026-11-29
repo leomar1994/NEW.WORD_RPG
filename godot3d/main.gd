@@ -672,7 +672,7 @@ func bolsa_linhas() -> Array:
 		for k in Data.OBJ:
 			var q: int = int(P["inv"][k])
 			if q > 0:
-				out.append({"k": k, "t": Data.OBJ[k]["n"], "s": _desc(k), "r": "×%d" % q, "ok": true})
+				out.append({"k": k, "id": k, "t": Data.OBJ[k]["n"], "s": _desc(k), "r": "×%d" % q, "ok": true})
 	elif aba == 1:
 		var nomes := {"arma": "Arma", "corpo": "Armadura", "mochila": "Mochila"}
 		for s in ["arma", "corpo", "mochila"]:
@@ -682,20 +682,20 @@ func bolsa_linhas() -> Array:
 			if k != "":
 				titulo = "%s: %s" % [nomes[s], Data.OBJ[k]["n"]]
 				sub = _desc(k) + " · clique para guardar"
-			out.append({"k": s, "t": titulo, "s": sub, "r": "", "ok": k != ""})
+			out.append({"k": s, "id": k, "t": titulo, "s": sub, "r": "", "ok": k != ""})
 	elif aba == 2:
 		for i in Data.RECEITAS.size():
 			var r: Dictionary = Data.RECEITAS[i]
 			var sm := ""
 			for k in r["i"]:
 				sm += "%s %d/%d   " % [Data.OBJ[k]["n"], mini(int(P["inv"][k]), int(r["i"][k])), int(r["i"][k])]
-			out.append({"k": str(i), "t": Data.OBJ[r["r"]]["n"], "s": sm, "r": "Criar", "ok": _pode_criar(r)})
+			out.append({"k": str(i), "id": r["r"], "t": Data.OBJ[r["r"]]["n"], "s": sm, "r": "Criar", "ok": _pode_criar(r)})
 	else:
 		for k in Data.OBJ:
 			var a: int = int(P["inv"][k])
 			var b: int = int(bau.get(k, 0))
 			if a > 0 or b > 0:
-				out.append({"k": k, "t": Data.OBJ[k]["n"], "s": "Bolsa ×%d  ·  Baú ×%d" % [a, b], "r": "", "ok": true})
+				out.append({"k": k, "id": k, "t": Data.OBJ[k]["n"], "s": "Bolsa ×%d  ·  Baú ×%d" % [a, b], "r": "", "ok": true})
 	return out
 
 # Consumível sob o mouse na aba Bolsa (para pôr no atalho 1–9/0).

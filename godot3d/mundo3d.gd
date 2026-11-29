@@ -596,7 +596,7 @@ func _montar_fogueira() -> void:
 		lenha.mesh = malha
 		lenha.material_override = ml
 		lenha.scale = Vector3(0.035, 0.035, 0.035)
-		lenha.position = Vector3(0.1, 0.02, -0.05)
+		lenha.position = Vector3(0.1, 0.0, -0.05)
 		f.add_child(lenha)
 	else:
 		for i in 3:
@@ -622,7 +622,76 @@ func _montar_fogueira() -> void:
 	for i in 3:
 		var ch := _cil(f, 0.0, 0.28 - i * 0.07, 0.9 - i * 0.2, Vector3(0, 0.55 + i * 0.05, 0), cores[i], 2.2)
 		ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ch.visible = false
 		chamas.append(ch)
+	_chamas_particulas(f)
+
+func _chamas_particulas(pai: Node3D) -> void:
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 1))
+	grad.set_color(1, Color(1, 1, 1, 0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 64
+	tex.height = 64
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mt.vertex_color_use_as_albedo = true
+	mt.albedo_texture = tex
+	mt.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mt.billboard_keep_scale = true
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.5, 0.5)
+	qm.material = mt
+	var cores := Gradient.new()
+	cores.set_color(0, Color(1.0, 0.95, 0.5, 0.9))
+	cores.add_point(0.4, Color(1.0, 0.5, 0.1, 0.8))
+	cores.set_color(1, Color(0.5, 0.08, 0.02, 0.0))
+	var curva := Curve.new()
+	curva.add_point(Vector2(0, 0.7))
+	curva.add_point(Vector2(0.3, 1.0))
+	curva.add_point(Vector2(1, 0.1))
+	var chama := CPUParticles3D.new()
+	chama.amount = 48
+	chama.lifetime = 0.9
+	chama.mesh = qm
+	chama.position = Vector3(0, 0.18, 0)
+	chama.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	chama.emission_sphere_radius = 0.22
+	chama.direction = Vector3(0, 1, 0)
+	chama.spread = 14.0
+	chama.gravity = Vector3(0, 0.6, 0)
+	chama.initial_velocity_min = 0.5
+	chama.initial_velocity_max = 1.1
+	chama.scale_amount_min = 0.8
+	chama.scale_amount_max = 1.5
+	chama.scale_amount_curve = curva
+	chama.color_ramp = cores
+	chama.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pai.add_child(chama)
+	var fagulha := CPUParticles3D.new()
+	fagulha.amount = 14
+	fagulha.lifetime = 1.8
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.04, 0.04, 0.04)
+	var ms := StandardMaterial3D.new()
+	ms.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ms.albedo_color = Color(1.0, 0.7, 0.2)
+	bm.material = ms
+	fagulha.mesh = bm
+	fagulha.position = Vector3(0, 0.5, 0)
+	fagulha.direction = Vector3(0, 1, 0)
+	fagulha.spread = 35.0
+	fagulha.gravity = Vector3(0, 0.3, 0)
+	fagulha.initial_velocity_min = 0.6
+	fagulha.initial_velocity_max = 1.4
+	fagulha.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pai.add_child(fagulha)
 
 func _montar_particulas() -> void:
 	var mm := MultiMesh.new()

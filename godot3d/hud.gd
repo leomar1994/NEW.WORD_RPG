@@ -32,6 +32,98 @@ func _slot(r: Rect2, tecla: String, rot: String, cd: float, cdmax: float, ativo:
 		var h: float = r.size.y * clampf(cd / cdmax, 0.0, 1.0)
 		draw_rect(Rect2(r.position.x, r.position.y + r.size.y - h, r.size.x, h), Color(0, 0, 0, 0.65))
 
+
+# ---- ícones desenhados por código (sem arquivos de imagem) para os itens ----
+func _poli(pts: Array, cor: Color) -> void:
+	draw_colored_polygon(PackedVector2Array(pts), cor)
+
+func _icone(id: String, r: Rect2) -> void:
+	var p := r.position
+	var w := r.size.x
+	var h := r.size.y
+	var P := func(x: float, y: float) -> Vector2: return Vector2(p.x + w * x, p.y + h * y)
+	var contorno := Color(0, 0, 0, 0.7)
+	match id:
+		"pocao", "grande", "energia":
+			var liq := Color("#d02a2a")
+			if id == "grande":
+				liq = Color("#a010a0")
+			elif id == "energia":
+				liq = Color("#2a7ae0")
+			var raio := w * (0.30 if id != "grande" else 0.34)
+			draw_circle(P.call(0.5, 0.66), raio + 1.5, contorno)
+			draw_circle(P.call(0.5, 0.66), raio, liq)
+			draw_circle(P.call(0.42, 0.58), raio * 0.3, Color(1, 1, 1, 0.45))
+			draw_rect(Rect2(P.call(0.41, 0.22), Vector2(w * 0.18, h * 0.22)), Color("#cfe4ee"))
+			draw_rect(Rect2(P.call(0.41, 0.22), Vector2(w * 0.18, h * 0.22)), contorno, false, 1.0)
+			draw_rect(Rect2(P.call(0.38, 0.12), Vector2(w * 0.24, h * 0.1)), Color("#8a5a2a"))
+			if id == "grande":
+				draw_arc(P.call(0.5, 0.66), raio, 0, TAU, 20, Color("#f1c40f"), 2.0)
+		"carne_assada", "carne":
+			var cor := Color("#8a4a1a") if id == "carne_assada" else Color("#e07a8a")
+			draw_circle(P.call(0.55, 0.45), w * 0.28, contorno)
+			draw_circle(P.call(0.55, 0.45), w * 0.26, cor)
+			draw_line(P.call(0.38, 0.62), P.call(0.18, 0.84), Color("#f0e6d0"), 4.0)
+			draw_circle(P.call(0.16, 0.86), 3.5, Color("#f0e6d0"))
+		"erva":
+			draw_line(P.call(0.5, 0.9), P.call(0.5, 0.35), Color("#2a8a2a"), 2.5)
+			_poli([P.call(0.5, 0.45), P.call(0.18, 0.3), P.call(0.3, 0.6)], Color("#3fb83f"))
+			_poli([P.call(0.5, 0.45), P.call(0.82, 0.3), P.call(0.7, 0.6)], Color("#3fb83f"))
+			_poli([P.call(0.5, 0.35), P.call(0.4, 0.1), P.call(0.6, 0.1)], Color("#5fd85f"))
+		"couro":
+			draw_rect(Rect2(P.call(0.15, 0.25), Vector2(w * 0.7, h * 0.5)), Color("#8a5a2a"))
+			draw_rect(Rect2(P.call(0.15, 0.25), Vector2(w * 0.7, h * 0.5)), Color("#4a2a0a"), false, 2.0)
+			draw_line(P.call(0.25, 0.4), P.call(0.75, 0.4), Color("#b07a3a"), 1.5)
+		"pano":
+			_poli([P.call(0.15, 0.3), P.call(0.85, 0.2), P.call(0.8, 0.75), P.call(0.2, 0.8)], Color("#d8c8a0"))
+			draw_line(P.call(0.2, 0.5), P.call(0.8, 0.45), Color("#b8a880"), 1.5)
+		"ferro":
+			_poli([P.call(0.2, 0.4), P.call(0.8, 0.4), P.call(0.92, 0.7), P.call(0.08, 0.7)], Color("#8a96a0"))
+			_poli([P.call(0.2, 0.4), P.call(0.8, 0.4), P.call(0.72, 0.3), P.call(0.28, 0.3)], Color("#b8c4cc"))
+		"madeira":
+			for k in 3:
+				draw_rect(Rect2(P.call(0.12, 0.2 + 0.22 * k), Vector2(w * 0.76, h * 0.17)), Color("#8a5a2a").darkened(0.12 * k))
+				draw_circle(P.call(0.84, 0.285 + 0.22 * k), h * 0.085, Color("#d8b070"))
+		"osso":
+			draw_line(P.call(0.25, 0.75), P.call(0.75, 0.25), Color("#f0ece0"), 5.0)
+			for q in [P.call(0.2, 0.7), P.call(0.3, 0.82), P.call(0.7, 0.18), P.call(0.8, 0.3)]:
+				draw_circle(q, 4.0, Color("#f0ece0"))
+		"espada_ferro":
+			draw_line(P.call(0.2, 0.8), P.call(0.8, 0.2), Color("#d0d8e0"), 5.0)
+			draw_line(P.call(0.3, 0.55), P.call(0.45, 0.7), Color("#c9a24a"), 4.0)
+			draw_line(P.call(0.2, 0.8), P.call(0.28, 0.72), Color("#6a3a1a"), 5.0)
+		"adaga_aco":
+			draw_line(P.call(0.3, 0.7), P.call(0.75, 0.25), Color("#c0c8d0"), 4.0)
+			draw_line(P.call(0.32, 0.5), P.call(0.5, 0.68), Color("#c9a24a"), 3.0)
+			draw_line(P.call(0.25, 0.78), P.call(0.33, 0.7), Color("#6a3a1a"), 4.0)
+		"maca_ferro":
+			draw_line(P.call(0.25, 0.8), P.call(0.65, 0.4), Color("#7a4a1a"), 4.0)
+			draw_circle(P.call(0.68, 0.34), w * 0.2, Color("#8a96a0"))
+			draw_circle(P.call(0.68, 0.34), w * 0.2, contorno, false, 1.5)
+		"cajado_runico":
+			draw_line(P.call(0.25, 0.9), P.call(0.7, 0.3), Color("#7a4a1a"), 3.5)
+			draw_circle(P.call(0.74, 0.24), w * 0.15, Color("#a060ff"))
+			draw_circle(P.call(0.74, 0.24), w * 0.07, Color("#e8d0ff"))
+		"gibao_couro", "cota_malha", "armadura_placas":
+			var cor2 := Color("#8a5a2a")
+			if id == "cota_malha":
+				cor2 = Color("#8a96a0")
+			elif id == "armadura_placas":
+				cor2 = Color("#b8c4d0")
+			_poli([P.call(0.3, 0.12), P.call(0.7, 0.12), P.call(0.92, 0.28), P.call(0.78, 0.45), P.call(0.74, 0.9), P.call(0.26, 0.9), P.call(0.22, 0.45), P.call(0.08, 0.28)], cor2)
+			draw_line(P.call(0.5, 0.2), P.call(0.5, 0.88), cor2.darkened(0.35), 1.5)
+			draw_arc(P.call(0.5, 0.12), w * 0.12, 0, PI, 8, cor2.darkened(0.4), 2.0)
+		"mochila_pequena", "mochila_media", "mochila_grande":
+			var esc := 0.8 if id == "mochila_pequena" else (0.92 if id == "mochila_media" else 1.0)
+			var cor3 := Color("#7a4a2a") if id != "mochila_grande" else Color("#4a6a3a")
+			var rr := Rect2(P.call(0.5 - 0.3 * esc, 0.3), Vector2(w * 0.6 * esc, h * 0.58 * esc))
+			draw_rect(rr, cor3)
+			draw_rect(rr, contorno, false, 2.0)
+			draw_arc(P.call(0.5, 0.32), w * 0.2 * esc, PI, TAU, 12, cor3.darkened(0.35), 3.0)
+			draw_rect(Rect2(rr.position + Vector2(rr.size.x * 0.2, rr.size.y * 0.5), Vector2(rr.size.x * 0.6, rr.size.y * 0.32)), cor3.lightened(0.15))
+		_:
+			draw_rect(Rect2(P.call(0.25, 0.25), Vector2(w * 0.5, h * 0.5)), Color("#6a6a6a"))
+
 func _draw() -> void:
 	if jogo == null or jogo.tela != "jogo":
 		return
@@ -73,7 +165,13 @@ func _draw() -> void:
 			_slot(r, tecla, "✦", float(P["cdF"]), float(c["cd"]), true)
 		elif e != "":
 			var q: int = int(P["inv"][e])
-			_slot(r, tecla, "×%d" % q, 0.0, 1.0, q > 0)
+			_slot(r, tecla, "", 0.0, 1.0, q > 0)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			_icone(e, Rect2(r.position + Vector2(6, 8), Vector2(32, 32)))
+			if q <= 0:
+				draw_rect(r, Color(0, 0, 0, 0.55))
+			draw_string_outline(f, Vector2(r.position.x, r.end.y - 3), "×%d" % q, HORIZONTAL_ALIGNMENT_RIGHT, w - 3, 12, 4, Color.BLACK)
+			draw_string(f, Vector2(r.position.x, r.end.y - 3), "×%d" % q, HORIZONTAL_ALIGNMENT_RIGHT, w - 3, 12, Color("#f1e6c0") if q > 0 else Color("#8a8a8a"))
 		else:
 			_slot(r, tecla, "", 0.0, 1.0, false)
 	# informações (canto superior esquerdo)
@@ -159,8 +257,11 @@ func _bolsa() -> void:
 			var ok: bool = l["ok"]
 			draw_rect(lr, Color("#2a2114") if lr.has_point(mouse) else Color("#17120c"))
 			draw_rect(lr, Color("#6a5226"), false, 1.5)
-			draw_string(f, Vector2(lr.position.x + 10, lr.position.y + 16), l["t"], HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 70, 14, Color("#e8d9a8") if ok else Color("#6a6a6a"))
-			draw_string(f, Vector2(lr.position.x + 10, lr.position.y + 31), l["s"], HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 20, 11, Color("#9a8a68") if ok else Color("#5a5a5a"))
+			var tem_ic: bool = l.has("id") and str(l["id"]) != ""
+			if tem_ic:
+				_icone(str(l["id"]), Rect2(lr.position + Vector2(4, 3), Vector2(lr.size.y - 6, lr.size.y - 6)))
+			draw_string(f, Vector2(lr.position.x + 10 + (lr.size.y if tem_ic else 0.0), lr.position.y + 16), l["t"], HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 70, 14, Color("#e8d9a8") if ok else Color("#6a6a6a"))
+			draw_string(f, Vector2(lr.position.x + 10 + (lr.size.y if tem_ic else 0.0), lr.position.y + 31), l["s"], HORIZONTAL_ALIGNMENT_LEFT, lr.size.x - 20, 11, Color("#9a8a68") if ok else Color("#5a5a5a"))
 			draw_string(f, Vector2(lr.position.x, lr.position.y + 20), l["r"], HORIZONTAL_ALIGNMENT_RIGHT, lr.size.x - 10, 15, Color("#f1e6c0") if ok else Color("#6a6a6a"))
 		if ls.size() > vis:
 			draw_string(f, Vector2(r.position.x, r.end.y - 28), "roda do mouse rola a lista (%d/%d)" % [jogo.bscroll + 1, ls.size()], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color("#7a6a4a"))
