@@ -555,7 +555,7 @@ func _modelo_glb(caminho: String, altura: float) -> Node3D:
 		if sks.size() > 0:
 			var sk: Skeleton3D = sks[0]
 			var ossos := {}
-			for suf in ["hips", "spine", "spine1", "spine2", "leftupleg", "leftleg", "rightupleg", "rightleg", "leftarm", "leftforearm", "rightarm", "rightforearm", "head"]:
+			for suf in ["hips", "spine", "spine1", "spine2", "leftupleg", "leftleg", "rightupleg", "rightleg", "leftarm", "leftforearm", "rightarm", "rightforearm", "righthand", "head"]:
 				ossos[suf] = _osso(sk, suf)
 			if int(ossos["hips"]) >= 0 and int(ossos["leftupleg"]) >= 0:
 				envo.set_meta("skel", sk)
@@ -678,8 +678,10 @@ func _pose_proc(no: Node3D, tipo: String, fase: float, prog: float, anda: bool =
 	_girar(no, sk, b["spine1"], Y, _suave(no, "s1", tw + (-0.18 * s if andando and tipo != "atacar" else 0.0), 18.0 if tipo == "atacar" else 12.0))
 	_girar(no, sk, b["spine2"], Y, _suave(no, "s2", tw * 0.5, 18.0))
 	_girar(no, sk, b["rightarm"], X, _suave(no, "ra", braco_d, k_braco), Z, _suave(no, "rz", braco_dz, k_braco))
-	if absf(braco_dy) > 0.0001:
-		_girar(no, sk, b["rightforearm"], Y, _suave(no, "ry", braco_dy, k_braco))
+	if int(b["righthand"]) >= 0:
+		# torção da mão da espada em torno do próprio eixo do osso (ajuste do "pulso invertido")
+		var rq: Quaternion = sk.get_bone_rest(int(b["righthand"])).basis.orthonormalized().get_rotation_quaternion()
+		sk.set_bone_pose_rotation(int(b["righthand"]), rq * Quaternion(Vector3.UP, _suave(no, "ry", braco_dy, k_braco)))
 	_girar(no, sk, b["rightforearm"], X, _suave(no, "rf", antebr_d, k_braco))
 	_girar(no, sk, b["leftarm"], X, _suave(no, "la", braco_e, k_braco))
 	_girar(no, sk, b["leftforearm"], X, _suave(no, "lf", antebr_e, k_braco))

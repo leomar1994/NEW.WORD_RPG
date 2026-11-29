@@ -83,8 +83,8 @@ func _draw() -> void:
 	if jogo.seguro():
 		linhas.append("⛺ Local seguro (pode criar itens)")
 	if jogo.ajuste_on:
-		linhas.append("AJUSTE DA ESPADA (F9 fecha)  ombro=%.1f  cotovelo=%.1f  lado=%.1f  giro=%.1f" % [jogo.aj["ra"], jogo.aj["rf"], jogo.aj["rz"], jogo.aj["ry"]])
-		linhas.append("ombro [ ]   cotovelo ; '   lado , .   giro \\ /")
+		linhas.append("AJUSTE DA ESPADA (Q fecha)  ombro=%.1f  cotovelo=%.1f  lado=%.1f  giro=%.1f" % [jogo.aj["ra"], jogo.aj["rf"], jogo.aj["rz"], jogo.aj["ry"]])
+		linhas.append("ombro R/F   cotovelo T/G   lado Y/H   giro da mão U/J")
 	if jogo.carga() > jogo.capacidade():
 		linhas.append("Sobrecarregado! Abra a bolsa (I)")
 	var y := 20.0
