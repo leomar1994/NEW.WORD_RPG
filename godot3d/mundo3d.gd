@@ -608,6 +608,8 @@ func _modelo_glb(caminho: String, altura: float) -> Node3D:
 					ap.add_animation_library("", lib)
 				lib.add_animation(tipo, anim)
 		tmp.queue_free()
+	if ap == null and caminho.contains("heroi_"):
+		ap = _anim_fbx(inst)
 	if ap != null:
 		envo.set_meta("ap", ap)
 	else:
@@ -624,6 +626,64 @@ func _modelo_glb(caminho: String, altura: float) -> Node3D:
 	_coletar(envo, ms)
 	envo.set_meta("meshes", ms)
 	return envo
+
+# Animações do Mixamo (res://modelos/anim/<nome>.fbx) aplicadas ao esqueleto do herói (só rotações dos ossos).
+func _anim_fbx(inst: Node) -> AnimationPlayer:
+	var sks := inst.find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty():
+		return null
+	var sk: Skeleton3D = sks[0]
+	var mapa := {}
+	for i in sk.get_bone_count():
+		mapa[String(sk.get_bone_name(i)).to_lower().replace(":", "_")] = String(sk.get_bone_name(i))
+	var sk_path := String(inst.get_path_to(sk))
+	var ap := AnimationPlayer.new()
+	var lib := AnimationLibrary.new()
+	var total := 0
+	for tipo in ["parado", "andar", "correr", "atacar", "defender"]:
+		var cam := "res://modelos/anim/%s.fbx" % tipo
+		if not ResourceLoader.exists(cam):
+			continue
+		var ps = load(cam)
+		if not (ps is PackedScene):
+			continue
+		var tmp := (ps as PackedScene).instantiate()
+		var aps := tmp.find_children("*", "AnimationPlayer", true, false)
+		if aps.size() > 0:
+			var ap2: AnimationPlayer = aps[0]
+			var nome_a := ""
+			for nm in ap2.get_animation_list():
+				if String(nm) != "RESET":
+					nome_a = String(nm)
+					break
+			if nome_a != "":
+				var orig: Animation = ap2.get_animation(nome_a)
+				var anim := Animation.new()
+				anim.length = orig.length
+				anim.loop_mode = Animation.LOOP_NONE if (tipo == "atacar" or tipo == "defender") else Animation.LOOP_LINEAR
+				var ok := 0
+				for t in orig.get_track_count():
+					if orig.track_get_type(t) != Animation.TYPE_ROTATION_3D:
+						continue
+					var osso := String(orig.track_get_path(t).get_concatenated_subnames()).to_lower().replace(":", "_")
+					if not mapa.has(osso):
+						continue
+					var nt := anim.add_track(Animation.TYPE_ROTATION_3D)
+					anim.track_set_path(nt, NodePath("%s:%s" % [sk_path, mapa[osso]]))
+					for k in orig.track_get_key_count(t):
+						anim.rotation_track_insert_key(nt, orig.track_get_key_time(t, k), orig.track_get_key_value(t, k))
+					ok += 1
+				print("Animacao ", tipo, ": ", ok, " ossos de ", orig.get_track_count(), " trilhas, duracao ", orig.length)
+				if ok > 15:
+					lib.add_animation(tipo, anim)
+					total += 1
+		tmp.queue_free()
+	if total < 3:
+		ap.queue_free()
+		return null
+	ap.add_animation_library("", lib)
+	inst.add_child(ap)
+	return ap
 
 func _osso(sk: Skeleton3D, suf: String) -> int:
 	for i in sk.get_bone_count():
@@ -756,7 +816,19 @@ func _anim_glb(no: Node3D, tipo: String, fase: float = 0.0, prog: float = 0.0, a
 	var ap: AnimationPlayer = no.get_meta("ap")
 	if ap == null:
 		return
-	var chaves := {"idle": ["idle", "stand", "breath", "parado"], "andar": ["walk", "run", "move", "andar"], "atacar": ["attack", "slash", "hit", "punch", "strike", "atacando"]}
+	var direto := {"idle": "parado", "andar": "andar", "atacar": "atacar", "defender": "defender"}
+	if ap.has_animation(direto[tipo]):
+		var nome: String = direto[tipo]
+		if tipo == "atacar":
+			ap.speed_scale = clampf(ap.get_animation(nome).length / 0.45, 0.8, 3.0)
+			if ap.current_animation != nome or not ap.is_playing():
+				ap.play(nome, 0.08)
+		else:
+			ap.speed_scale = 1.0
+			if ap.current_animation != nome:
+				ap.play(nome, 0.2)
+		return
+	var chaves := {"idle": ["idle", "stand", "breath", "parado"], "andar": ["walk", "run", "move", "andar"], "atacar": ["attack", "slash", "hit", "punch", "strike", "atacando"], "defender": ["block", "defend", "defender"]}
 	var alvo := ""
 	for nome in ap.get_animation_list():
 		for ch in chaves[tipo]:
