@@ -38,6 +38,8 @@ var hudc: Control
 var alvo_atual = null
 var mira := Vector2.ZERO        # posição do mouse no chão (em pixels do jogo)
 var ignora_clique := 0
+var ajuste_on := false          # F9: modo de ajuste da pose do braço da espada
+var aj := {"ra": -0.9, "rf": -1.5, "rz": 0.0, "ry": 0.0}
 var mouse_livre := false         # Esc solta o mouse da janela (para alcançar o editor ou outros programas)
 var bolsa := false              # inventário aberto
 var zoom := 13.0                # distância da câmera (roda do mouse, + e -)
@@ -988,6 +990,15 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_9: _usar_slot(8)
 		KEY_0: _usar_slot(9)
 		KEY_E: _falar()
+		KEY_F9: ajuste_on = not ajuste_on
+		KEY_BRACKETLEFT: aj["ra"] = float(aj["ra"]) - 0.1
+		KEY_BRACKETRIGHT: aj["ra"] = float(aj["ra"]) + 0.1
+		KEY_SEMICOLON: aj["rf"] = float(aj["rf"]) - 0.1
+		KEY_APOSTROPHE: aj["rf"] = float(aj["rf"]) + 0.1
+		KEY_COMMA: aj["rz"] = float(aj["rz"]) - 0.1
+		KEY_PERIOD: aj["rz"] = float(aj["rz"]) + 0.1
+		KEY_BACKSLASH: aj["ry"] = float(aj["ry"]) - 0.1
+		KEY_SLASH: aj["ry"] = float(aj["ry"]) + 0.1
 		KEY_I, KEY_B: bolsa = not bolsa
 		KEY_ESCAPE:
 			if bolsa:

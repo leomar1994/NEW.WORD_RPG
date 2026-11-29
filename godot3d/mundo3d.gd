@@ -572,13 +572,16 @@ func _osso(sk: Skeleton3D, suf: String) -> int:
 	return -1
 
 # Gira o osso i em torno de um eixo do modelo (x = lado, y = cima, z = frente), a partir da pose de repouso.
-func _girar(no: Node3D, sk: Skeleton3D, i: int, eixo: Vector3, ang: float) -> void:
+func _girar(no: Node3D, sk: Skeleton3D, i: int, eixo: Vector3, ang: float, eixo2: Vector3 = Vector3.ZERO, ang2: float = 0.0) -> void:
 	if i < 0:
 		return
 	var mundo_eixo: Vector3 = no.global_transform.basis.orthonormalized() * eixo
 	var eixo_sk: Vector3 = (sk.global_transform.basis.orthonormalized().inverse() * mundo_eixo).normalized()
 	var rest_q: Quaternion = sk.get_bone_rest(i).basis.orthonormalized().get_rotation_quaternion()
 	var r := Quaternion(eixo_sk, ang)
+	if eixo2 != Vector3.ZERO and absf(ang2) > 0.0001:
+		var e2: Vector3 = (sk.global_transform.basis.orthonormalized().inverse() * (no.global_transform.basis.orthonormalized() * eixo2)).normalized()
+		r = Quaternion(e2, ang2) * r
 	var p := sk.get_bone_parent(i)
 	if p < 0:
 		sk.set_bone_pose_rotation(i, r * rest_q)
@@ -604,6 +607,12 @@ func _pose_proc(no: Node3D, tipo: String, fase: float, prog: float, anda: bool =
 	var b: Dictionary = no.get_meta("ossos")
 	var X := Vector3.RIGHT
 	var Y := Vector3.UP
+	var Z := Vector3.BACK
+	var aj: Dictionary = jogo.aj
+	var g_ra: float = aj["ra"]
+	var g_rf: float = aj["rf"]
+	var braco_dz: float = aj["rz"]
+	var braco_dy: float = aj["ry"]
 	var t := Time.get_ticks_msec() / 1000.0
 	var andando := anda or tipo == "andar"
 	var s := sin(fase) if andando else 0.0
@@ -626,20 +635,26 @@ func _pose_proc(no: Node3D, tipo: String, fase: float, prog: float, anda: bool =
 		# 0-0.3 preparar (braço para trás), 0.3-0.6 golpe rápido, 0.6-1 voltar
 		if prog < 0.3:
 			var e := smoothstep(0.0, 0.3, prog)
-			braco_d = lerpf(-0.9, -2.7, e)
-			antebr_d = lerpf(-1.5, -1.1, e)
+			braco_d = lerpf(g_ra, -2.7, e)
+			antebr_d = lerpf(g_rf, -1.1, e)
+			braco_dz = lerpf(braco_dz, 0.0, e)
+			braco_dy = lerpf(braco_dy, 0.0, e)
 			tw = lerpf(0.0, -0.6, e)
 			incl = -0.05
 		elif prog < 0.6:
 			var e2 := smoothstep(0.3, 0.6, prog)
 			braco_d = lerpf(-2.7, -1.1, e2)
 			antebr_d = lerpf(-1.1, -0.4, e2)
+			braco_dz = 0.0
+			braco_dy = 0.0
 			tw = lerpf(-0.6, 0.75, e2)
 			incl = lerpf(-0.05, 0.3, e2)
 		else:
 			var e3 := smoothstep(0.6, 1.0, prog)
-			braco_d = lerpf(-1.1, -0.9, e3)
-			antebr_d = lerpf(-0.4, -1.5, e3)
+			braco_d = lerpf(-1.1, g_ra, e3)
+			antebr_d = lerpf(-0.4, g_rf, e3)
+			braco_dz = lerpf(0.0, braco_dz, e3)
+			braco_dy = lerpf(0.0, braco_dy, e3)
 			tw = lerpf(0.75, 0.0, e3)
 			incl = lerpf(0.3, 0.08, e3)
 		braco_e = -0.5
@@ -649,20 +664,22 @@ func _pose_proc(no: Node3D, tipo: String, fase: float, prog: float, anda: bool =
 		# escudo (braço esquerdo) levantado na frente do corpo, espada recolhida
 		braco_e = -1.35
 		antebr_e = -1.5
-		braco_d = -0.9
-		antebr_d = -1.5
+		braco_d = g_ra
+		antebr_d = g_rf
 		incl = -0.12
 		tw = 0.2
 		k_braco = 18.0
 	else:
 		braco_e = -0.5 * s * 0.8 + 0.05 * resp
 		antebr_e = -0.2
-		braco_d = -0.9 + 0.12 * s + 0.03 * resp
-		antebr_d = -1.5 - 0.06 * s
+		braco_d = g_ra + 0.12 * s + 0.03 * resp
+		antebr_d = g_rf - 0.06 * s
 	_girar(no, sk, b["spine"], X, _suave(no, "sp", incl + 0.02 * resp, 14.0))
 	_girar(no, sk, b["spine1"], Y, _suave(no, "s1", tw + (-0.18 * s if andando and tipo != "atacar" else 0.0), 18.0 if tipo == "atacar" else 12.0))
 	_girar(no, sk, b["spine2"], Y, _suave(no, "s2", tw * 0.5, 18.0))
-	_girar(no, sk, b["rightarm"], X, _suave(no, "ra", braco_d, k_braco))
+	_girar(no, sk, b["rightarm"], X, _suave(no, "ra", braco_d, k_braco), Z, _suave(no, "rz", braco_dz, k_braco))
+	if absf(braco_dy) > 0.0001:
+		_girar(no, sk, b["rightforearm"], Y, _suave(no, "ry", braco_dy, k_braco))
 	_girar(no, sk, b["rightforearm"], X, _suave(no, "rf", antebr_d, k_braco))
 	_girar(no, sk, b["leftarm"], X, _suave(no, "la", braco_e, k_braco))
 	_girar(no, sk, b["leftforearm"], X, _suave(no, "lf", antebr_e, k_braco))
@@ -726,13 +743,13 @@ func _tingir(no: Node3D, cor: Color) -> void:
 			else:
 				nm = StandardMaterial3D.new()
 			print("Material do heroi: textura=", nm.albedo_texture != null)
-			nm.albedo_color = Color(0.82, 0.82, 0.82)   # mantém as cores da textura, só tira o excesso de brilho
+			nm.albedo_color = Color(0.72, 0.72, 0.72)   # mantém as cores da textura, só tira o excesso de brilho
 			nm.metallic = 0.0
 			nm.metallic_specular = 0.3
 			nm.roughness = 0.85
 			nm.rim_enabled = true      # contorno de luz, destaca a silhueta como nos jogos sombrios
-			nm.rim = 0.55
-			nm.rim_tint = 0.35
+			nm.rim = 0.2
+			nm.rim_tint = 0.5
 			nm.emission_enabled = false
 			m.set_surface_override_material(s, nm)
 
@@ -878,8 +895,8 @@ func _luzes(pp: Vector2) -> void:
 	sol.light_color = Color(1.0, 0.93, 0.82).lerp(Color(0.45, 0.55, 1.0), noite)
 	env.ambient_light_energy = lerpf(0.32, 0.3, noite)
 	env.ambient_light_color = Color(0.5, 0.46, 0.58).lerp(Color(0.16, 0.18, 0.34), noite)
-	tocha.position = Vector3(pp.x, 2.2, pp.y)
-	tocha.light_energy = 0.8 + sin(tk * 9.0) * 0.07 + sin(tk * 23.0) * 0.04
+	tocha.position = Vector3(pp.x, 4.6, pp.y + 1.6)
+	tocha.light_energy = 1.0 + sin(tk * 9.0) * 0.07 + sin(tk * 23.0) * 0.04
 	luz_fogo.light_energy = 1.3 + sin(tk * 7.0) * 0.2 + sin(tk * 19.0) * 0.12
 	for i in chamas.size():
 		var ch: Node3D = chamas[i]
