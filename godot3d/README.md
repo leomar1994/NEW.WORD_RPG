@@ -13,7 +13,7 @@ Status: testado no Godot 4.7.2 (vila, herói, NPCs, árvores, água, combate). M
 - **F9** salva · salva sozinho a cada 30 s e ao fechar · no menu, **5** continua o jogo salvo (`user://reinos_save.dat`).
 - **K** mostra todos os monstros ao redor da fogueira.
 - **F10** hospeda (porta UDP 7777) · **F11** entra; o IP do anfitrião fica em `user://ip.txt` (padrão 127.0.0.1). Posição e animação dos jogadores são sincronizadas.
-- **Narrador por IA**: coloque a chave da Anthropic na variável `ANTHROPIC_API_KEY` ou em `user://anthropic_key.txt`. Sem chave, usa frases prontas.
+- **Narrador offline**: as falas ficam em `dados/narracao.json` (geradas por IA antes, sem IA em tempo de jogo). Para expandir, adicione frases ao JSON.
 - Sons gerados por código (`som.gd`); ícones dos itens desenhados em `hud.gd`.
 - Arte CC0: Quaternius (Medieval Village MegaKit, lobo), OpenGameArt (Campfire - Branches), Mixamo (personagens/animações).
 

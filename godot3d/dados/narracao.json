@@ -1,0 +1,34 @@
+{
+"missao": [
+"O vento muda de direção; a vila respira aliviada, e novas trilhas se abrem rumo a %s.",
+"Os aldeões sussurram seu nome. Além do vale, %s desperta como um velho segredo.",
+"Cada passo seu ecoa como promessa cumprida. Os mapas ganham tinta nova: %s te espera.",
+"Uma criança aponta para o horizonte e jura ver luzes em %s. Talvez seja o começo de outra lenda.",
+"O sino da vila toca uma vez, devagar. O caminho para %s agora está aberto.",
+"Você limpa a lâmina e ergue os olhos: %s já não é só um nome em velhos pergaminhos.",
+"A Capitã Vera acena em silêncio. Há respeito no olhar dela, e uma nova estrada para %s.",
+"A poeira da batalha ainda cobre suas botas, mas o destino já aponta para %s.",
+"Corvos cruzam o céu rumo a %s. Bom ou mau presságio, só os deuses sabem.",
+"O fogo da vila crepita mais alto esta noite. Em %s, algo percebeu que você existe."
+],
+"morte": [
+"A escuridão te abraça por um instante... mas a luz da fogueira te chama de volta.",
+"Nem todo herói cai para sempre. A vila te acolhe e o fogo aquece teus ossos.",
+"O mundo gira, o frio sobe pelos dedos, e então o cheiro de lenha queimada te desperta.",
+"Vozes distantes cantam seu nome. Você abre os olhos junto ao fogo, mais humilde e mais teimoso.",
+"A derrota ensina o que a vitória esconde. Levante-se: a estrada ainda é sua.",
+"Um sacerdote murmura uma prece e te encontra respirando. Os deuses ainda não terminaram com você.",
+"A dor passa. A lição fica. Junto à fogueira, você recomeça.",
+"Foi por pouco. As cicatrizes novas contam histórias que as velhas já esqueceram."
+],
+"nivel": [
+"Sua lâmina parece mais leve; o corpo lembra do que a mente aprendeu.",
+"Um novo vigor corre pelas veias. O mundo parece menor do que ontem.",
+"Os músculos respondem antes do pensamento. Você é, enfim, mais do que era.",
+"Algo se acende no peito, quente como brasa fresca. O caminho exige mais, e você agora também.",
+"Os ecos de cada batalha se assentam e viram força. Você sente a diferença.",
+"O cansaço some por um instante. Fica a certeza de que dá para ir mais longe.",
+"Os veteranos da vila percebem na hora: o olhar de quem enfrentou o perigo e ficou mais afiado.",
+"Seu nome pesa um pouco mais nas conversas da taverna."
+]
+}
