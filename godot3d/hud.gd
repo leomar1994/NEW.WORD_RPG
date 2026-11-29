@@ -88,6 +88,20 @@ func _icone(id: String, r: Rect2) -> void:
 			draw_line(P.call(0.25, 0.75), P.call(0.75, 0.25), Color("#f0ece0"), 5.0)
 			for q in [P.call(0.2, 0.7), P.call(0.3, 0.82), P.call(0.7, 0.18), P.call(0.8, 0.3)]:
 				draw_circle(q, 4.0, Color("#f0ece0"))
+		"gema_solar":
+			_poli([P.call(0.5, 0.12), P.call(0.82, 0.45), P.call(0.5, 0.88), P.call(0.18, 0.45)], Color("#ffb347"))
+			_poli([P.call(0.5, 0.12), P.call(0.62, 0.45), P.call(0.5, 0.88), P.call(0.38, 0.45)], Color("#ffe29a"))
+		"lamina_solar":
+			draw_line(P.call(0.2, 0.8), P.call(0.8, 0.2), Color("#ffd166"), 5.0)
+			draw_line(P.call(0.3, 0.55), P.call(0.45, 0.7), Color("#c9a24a"), 4.0)
+			draw_line(P.call(0.2, 0.8), P.call(0.28, 0.72), Color("#6a3a1a"), 5.0)
+		"cajado_solar":
+			draw_line(P.call(0.25, 0.9), P.call(0.7, 0.3), Color("#7a4a1a"), 3.5)
+			draw_circle(P.call(0.74, 0.24), w * 0.16, Color("#ffb347"))
+			draw_circle(P.call(0.74, 0.24), w * 0.07, Color("#fff2c8"))
+		"manto_nomade":
+			_poli([P.call(0.3, 0.12), P.call(0.7, 0.12), P.call(0.88, 0.9), P.call(0.12, 0.9)], Color("#c9a24a"))
+			draw_line(P.call(0.5, 0.12), P.call(0.5, 0.9), Color("#8a6a2a"), 2.0)
 		"espada_ferro":
 			draw_line(P.call(0.2, 0.8), P.call(0.8, 0.2), Color("#d0d8e0"), 5.0)
 			draw_line(P.call(0.3, 0.55), P.call(0.45, 0.7), Color("#c9a24a"), 4.0)

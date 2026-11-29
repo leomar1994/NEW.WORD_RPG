@@ -569,6 +569,8 @@ func _recompensa_morte(m: Dictionary) -> void:
 				_log("🎒 Achou: %s (guardado na bolsa)" % Data.OBJ[drop]["n"], "#f39c12")
 			else:
 				_log("Bolsa cheia! Deixou %s para trás." % Data.OBJ[drop]["n"], "#e74c3c")
+		if (m["id"] == "escorpiao" or m["id"] == "mumia") and randf() < 0.3 and _dar("gema_solar", 1):
+			_log("✨ Achou: Gema Solar!", "#ffd166")
 		if randf() < 0.55:
 			var mats := ["erva", "couro", "pano", "ferro", "madeira", "osso", "carne", "couro", "erva", "osso", "carne"]
 			var mk: String = mats[randi() % mats.size()]
@@ -988,6 +990,10 @@ func _coleta_tick(dt: float) -> void:
 			_log("💰 Achou %d de ouro entre os restos." % o, "#f1c40f")
 			if randf() < 0.5 and _dar("pano", 1):
 				_log("🎒 Coletou: Pano ×1", "#f39c12")
+		if R.has("extra") and randf() < float(R["extra"][1]):
+			var ex: String = R["extra"][0]
+			if _dar(ex, 1):
+				_log("✨ Achou: %s!" % Data.OBJ[ex]["n"], "#ffd166")
 		som.tocar("moeda", -6.0)
 		n["vivo"] = false
 		n["resp"] = Time.get_ticks_msec() + int(float(R["resp"]) * 1000.0)
@@ -1268,6 +1274,22 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_9: _usar_slot(8)
 		KEY_0: _usar_slot(9)
 		KEY_E: _falar()
+		KEY_F7:
+			# atalho de teste: libera a próxima terra e teleporta até ela
+			var slotn := _slot_livre()
+			if slotn >= 0:
+				var b: String = Data.ORDEM_BIOMAS[regs.size() % Data.ORDEM_BIOMAS.size()]
+				var reg := {"k": slotn, "nome": String(Data.NOMES[b].pick_random()), "bioma": b, "desc": ""}
+				regs.append(reg)
+				_povoar_regiao(reg)
+				_povoar_recursos_reg(reg)
+				_log("🧪 Teste: %s (%s) liberada." % [reg["nome"], Data.BIOMAS[b]], "#a29bfe")
+				rede.sincronizar_mundo()
+			if not regs.is_empty():
+				var rr: Dictionary = regs[regs.size() - 1]
+				var cc: Vector2 = (Vector2(VX, VY) + Data.SLOTS[int(rr["k"])]) * T
+				P["x"] = cc.x
+				P["y"] = cc.y
 		KEY_F6:
 			# atalho de teste: vai até o recurso vivo mais próximo (ciclando) e ganha um Kit de Acampamento
 			var alvos: Array = nos.filter(func(n): return n["vivo"])
