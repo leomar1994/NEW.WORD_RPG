@@ -832,14 +832,17 @@ func _anim_glb(no: Node3D, tipo: String, fase: float = 0.0, prog: float = 0.0, a
 	var direto := {"idle": "parado", "andar": "andar", "atacar": "atacar", "defender": "defender"}
 	if ap.has_animation(direto[tipo]):
 		var nome: String = direto[tipo]
+		# um golpe em andamento termina inteiro (não é cortado no meio)
+		if ap.current_animation == "atacar" and ap.is_playing() and tipo != "atacar":
+			return
 		if tipo == "atacar":
-			ap.speed_scale = clampf(ap.get_animation(nome).length / 0.45, 0.8, 3.0)
+			ap.speed_scale = 1.6
 			if ap.current_animation != nome or not ap.is_playing():
-				ap.play(nome, 0.08)
+				ap.play(nome, 0.12)
 		else:
 			ap.speed_scale = 1.0
 			if ap.current_animation != nome:
-				ap.play(nome, 0.2)
+				ap.play(nome, 0.25)
 		return
 	var chaves := {"idle": ["idle", "stand", "breath", "parado"], "andar": ["walk", "run", "move", "andar"], "atacar": ["attack", "slash", "hit", "punch", "strike", "atacando"], "defender": ["block", "defend", "defender"]}
 	var alvo := ""
@@ -1110,6 +1113,12 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 	if heroi.has_meta("glb"):
 		var def: bool = P.get("def", false)
 		_anim_glb(heroi, "atacar" if atq > 0.0 else ("defender" if def else ("andar" if mov else "idle")), an, 1.0 - atq / 0.4, mov)
+		if heroi.has_meta("ap"):
+			heroi.position.y = 0.0
+			heroi.rotation.x = 0.0
+			heroi.rotation.z = 0.0
+			_overlay(heroi, float(P["dano_t"]) > 0.0)
+			return
 		heroi.position.y = absf(sin(an)) * 0.06 if mov else respira * 0.5
 		# peso do corpo: inclina para a frente ao andar, balança de leve parado, "afunda" no golpe
 		var lean_alvo := 0.0
