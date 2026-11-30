@@ -1,0 +1,46 @@
+name: Verificar jogo (Godot)
+on:
+  push:
+    branches: [main]
+    paths: ["godot3d/**", ".github/workflows/verificar.yml"]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: false
+      - name: Importar recursos
+        run: godot --headless --path godot3d --import > importar.log 2>&1 || true
+      - name: Checar sintaxe de cada script
+        run: |
+          falhou=0
+          for f in godot3d/*.gd godot3d/testes/*.gd; do
+            n=${f#godot3d/}
+            saida=$(godot --headless --path godot3d --check-only --script "res://$n" 2>&1) || true
+            if echo "$saida" | grep -qE "SCRIPT ERROR|Parse Error|Compile Error"; then
+              echo "::error file=$f::erro em $n"; echo "$saida" | grep -E "ERROR|Error|At:" | head -20; falhou=1
+            fi
+          done
+          exit $falhou
+      - name: Teste de fumaça (jogo roda sem erros)
+        run: |
+          timeout 300 godot --headless --path godot3d --script res://testes/fumaca.gd > fumaca.log 2>&1 || true
+          grep -E "^\[fumaca\]" fumaca.log || true
+          if grep -qE "SCRIPT ERROR|Parse Error|Invalid (call|access|get|set)|Cannot|Nonexistent" fumaca.log; then
+            echo "::error::erros durante o teste de fumaça"; grep -B1 -A3 -E "SCRIPT ERROR|Parse Error|Invalid|Cannot|Nonexistent" fumaca.log | head -80; exit 1
+          fi
+          grep -q "FIM OK" fumaca.log || { echo "::error::o teste não chegou ao fim"; tail -40 fumaca.log; exit 1; }
+      - name: Guardar logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs
+          path: |
+            importar.log
+            fumaca.log

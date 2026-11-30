@@ -1,0 +1,69 @@
+extends SceneTree
+# Teste de fumaça (sem janela): sobe o jogo, cria personagens, usa inventário, missões, auto-ataque,
+# salva/carrega e deixa o motor rodar alguns segundos. Erros de script aparecem no log e o CI falha.
+
+func _initialize() -> void:
+	_rodar()
+
+func _quadros(n: int) -> void:
+	for i in n:
+		await process_frame
+
+func _rodar() -> void:
+	var cena: PackedScene = load("res://main.tscn")
+	var jogo: Node = cena.instantiate()
+	root.add_child(jogo)
+	await _quadros(5)
+	jogo.call("_conta_pronta", false)
+	await _quadros(5)
+	print("[fumaca] classes: ", Data.CLASSES.keys())
+	for cls in Data.CLASSES.keys():
+		var opt := {}
+		if cls == "Mago":
+			opt = {"escola": "fogo"}
+		elif cls == "Feiticeiro":
+			opt = {"escola": "natureza"} if Data.ESCOLAS.has("natureza") else {}
+		jogo.call("_novo_jogo", cls, opt)
+		await _quadros(20)
+		print("[fumaca] classe ok: ", cls)
+	jogo.call("_novo_jogo", "Guerreiro")
+	await _quadros(30)
+	# inventário e equipamentos novos
+	var P: Dictionary = jogo.get("P")
+	for k in ["capuz_couro", "elmo_ferro", "luvas_couro", "botas_couro", "escudo_madeira", "amuleto_vida", "anel_forca"]:
+		P["inv"][k] = 1
+		jogo.call("_equipar", k)
+	print("[fumaca] CA=", jogo.call("_ca"), " dano+", jogo.call("_bonus_dano"), " vel+", jogo.call("_bonus_vel"), " pvmax=", P["pvmax"])
+	jogo.set("inv", true)
+	jogo.set("bolsa", true)
+	await _quadros(10)
+	jogo.call("_abrir_bau")
+	await _quadros(10)
+	jogo.call("_desequipar", "capacete")
+	jogo.set("inv", false)
+	jogo.set("bolsa", false)
+	jogo.set("bau_aberto", false)
+	# missão do tutorial: aceitar e simular coleta
+	print("[fumaca] missão: ", jogo.call("_mis_resumo"))
+	jogo.call("_aceitar_missao")
+	jogo.call("_dar", "madeira", 5)
+	await _quadros(10)
+	print("[fumaca] missão depois: ", jogo.call("_mis_resumo"))
+	# alvo e auto-ataque
+	var mons: Array = jogo.get("mons")
+	if mons.size() > 0:
+		var m: Dictionary = mons[0]
+		P["x"] = float(m["x"]) - 30.0
+		P["y"] = float(m["y"])
+		jogo.set("alvo_sel", m)
+	await _quadros(120)
+	# salvar e carregar
+	jogo.set("arq_save", "user://fumaca_teste.dat")
+	await jogo.call("_salvar", false)
+	jogo.call("_carregar")
+	await _quadros(30)
+	# deixa o motor rodar um pouco com tudo ligado
+	await _quadros(120)
+	print("[fumaca] monstros: ", (jogo.get("mons") as Array).size(), " | mapa ", Data.MW, "x", Data.MH)
+	print("[fumaca] FIM OK")
+	quit(0)
