@@ -843,7 +843,25 @@ func _aabb_rec(n: Node, xf: Transform3D, acc: Array) -> void:
 				acc[0] = (acc[0] as AABB).merge(b)
 		_aabb_rec(f, xf2, acc)
 
-func _modelo_glb(caminho: String, altura: float) -> Node3D:
+# limites (mín, máx) das posições dos ossos em repouso, no espaço do modelo
+func _ossos_rec(n: Node, xf: Transform3D, saida: Array) -> void:
+	for f in n.get_children():
+		var xf2 := xf
+		if f is Node3D:
+			xf2 = xf * (f as Node3D).transform
+		if f is Skeleton3D:
+			var sk := f as Skeleton3D
+			for i in sk.get_bone_count():
+				var p: Vector3 = xf2 * sk.get_bone_global_rest(i).origin
+				if saida.is_empty():
+					saida.append(p)
+					saida.append(p)
+				else:
+					saida[0] = Vector3(minf(saida[0].x, p.x), minf(saida[0].y, p.y), minf(saida[0].z, p.z))
+					saida[1] = Vector3(maxf(saida[1].x, p.x), maxf(saida[1].y, p.y), maxf(saida[1].z, p.z))
+		_ossos_rec(f, xf2, saida)
+
+func _modelo_glb(caminho: String, altura: float, por_ossos: bool = false) -> Node3D:
 	if not ResourceLoader.exists(caminho):
 		return null
 	var ps = load(caminho)
@@ -854,6 +872,15 @@ func _modelo_glb(caminho: String, altura: float) -> Node3D:
 		return null
 	var acc: Array = []
 	_aabb_rec(inst, Transform3D.IDENTITY, acc)
+	if por_ossos:
+		var sb: Array = []
+		_ossos_rec(inst, Transform3D.IDENTITY, sb)
+		if sb.size() == 2 and (sb[1] as Vector3).y - (sb[0] as Vector3).y > 0.0001:
+			# altura medida pelos ossos (patas até a cabeça): o mesh deste modelo vem com a posição do Blender e flutuava
+			var mn: Vector3 = sb[0]
+			var mx: Vector3 = sb[1]
+			var pad := (mx.y - mn.y) * 0.08
+			acc = [AABB(mn - Vector3(0, pad * 0.3, 0), (mx - mn) + Vector3(0, pad, 0))]
 	var k := 1.0
 	var centro := Vector3.ZERO
 	var base := 0.0
@@ -1420,12 +1447,18 @@ func _heroi_modelo(cls: String) -> Node3D:
 	return r
 
 func _monstro_modelo(id: String, M: Dictionary) -> Node3D:
-	var cam_mx := "res://modelos/mon_%s_mixamo.fbx" % id
-	var ext := _modelo_glb(cam_mx, 1.3) if ResourceLoader.exists(cam_mx) else null
+	# o arquivo "esqueleto_mixamo" na verdade é um zumbi: serve ao zumbi; o esqueleto é feito à mão
+	var arq_id := "esqueleto" if id == "zumbi" else id
+	var ext: Node3D = null
+	if id != "esqueleto":
+		var cam_mx := "res://modelos/mon_%s_mixamo.fbx" % arq_id
+		ext = _modelo_glb(cam_mx, 1.3) if ResourceLoader.exists(cam_mx) else null
 	var base_id := "lobo" if id.begins_with("lobo") else id
+	if id == "esqueleto":
+		base_id = "-"
 	if ext == null and ResourceLoader.exists("res://modelos/mon_%s.fbx" % base_id):
-		ext = _modelo_glb("res://modelos/mon_%s.fbx" % base_id, 1.2 if base_id == "lobo" else 1.3)
-	if ext == null:
+		ext = _modelo_glb("res://modelos/mon_%s.fbx" % base_id, 1.2 if base_id == "lobo" else 1.3, base_id == "lobo")
+	if ext == null and id != "esqueleto":
 		ext = _modelo_glb("res://modelos/mon_%s.glb" % id, 1.3)
 	if ext != null:
 		_tingir(ext, "mon_" + id, Color(M["cor"]) if base_id == "lobo" else Color(1, 1, 1))
@@ -1474,6 +1507,10 @@ func _monstro_modelo(id: String, M: Dictionary) -> Node3D:
 		_caixa(corpo, Vector3(0.1, 0.12, 0.05), Vector3(0.09, 1.42, 0.2), Color("#c0f0ff"), 4.0)
 	else:
 		var osso := forma == "esq"
+		if osso:
+			corpo = _esqueleto_mon()
+			corpo.name = "corpo"
+			return corpo
 		corpo = _humano(col, col.lightened(0.1) if not osso else Color("#e8e4d4"), col.darkened(0.3), false)
 		if osso:
 			for k in 3:
@@ -1661,6 +1698,54 @@ func _virar(no: Node3D, yaw_alvo: float, dt: float, vel: float) -> void:
 	no.rotation.y = lerp_angle(no.rotation.y, yaw_alvo, clampf(dt * vel, 0.0, 1.0))
 
 var aliado_nos: Array = []
+
+# Esqueleto inimigo: ossos finos, caixa torácica, crânio com mandíbula, espada enferrujada e escudo velho
+func _esqueleto_mon() -> Node3D:
+	var osso := Color("#e6dfc8")
+	var osso_e := Color("#bdb398")
+	var r := Node3D.new()
+	for lado in [-1.0, 1.0]:
+		var p := _pivo(r, "pE" if lado < 0.0 else "pD", Vector3(0.1 * lado, 0.52, 0))
+		_caixa(p, Vector3(0.07, 0.26, 0.07), Vector3(0, -0.13, 0), osso)
+		var joelho := _pivo(p, "j", Vector3(0, -0.26, 0))
+		_esf(joelho, 0.05, Vector3.ZERO, osso_e)
+		_caixa(joelho, Vector3(0.06, 0.25, 0.06), Vector3(0, -0.13, 0), osso)
+		_caixa(joelho, Vector3(0.1, 0.05, 0.17), Vector3(0, -0.27, 0.04), osso_e)
+	# bacia, coluna e costelas
+	_caixa(r, Vector3(0.3, 0.1, 0.16), Vector3(0, 0.55, 0), osso_e)
+	_caixa(r, Vector3(0.05, 0.42, 0.05), Vector3(0, 0.8, -0.02), osso)
+	for k in 5:
+		var w := 0.34 - absf(float(k) - 1.5) * 0.03
+		_caixa(r, Vector3(w, 0.035, 0.2), Vector3(0, 0.7 + k * 0.085, 0.01), osso)
+		_caixa(r, Vector3(0.03, 0.05, 0.19), Vector3(-w * 0.5, 0.7 + k * 0.085, 0.01), osso_e)
+		_caixa(r, Vector3(0.03, 0.05, 0.19), Vector3(w * 0.5, 0.7 + k * 0.085, 0.01), osso_e)
+	_caixa(r, Vector3(0.06, 0.3, 0.03), Vector3(0, 0.88, 0.12), osso_e)
+	# ombros e crânio
+	_caixa(r, Vector3(0.5, 0.05, 0.07), Vector3(0, 1.12, 0), osso)
+	_caixa(r, Vector3(0.05, 0.09, 0.05), Vector3(0, 1.18, 0), osso)
+	var cr := _esf(r, 0.15, Vector3(0, 1.32, 0.01), osso)
+	cr.scale = Vector3(0.95, 1.0, 1.05)
+	_caixa(r, Vector3(0.14, 0.06, 0.13), Vector3(0, 1.2, 0.07), osso_e)
+	for dx in [-0.055, 0.055]:
+		_caixa(r, Vector3(0.06, 0.07, 0.05), Vector3(dx, 1.34, 0.13), Color(0.04, 0.04, 0.05))
+		_esf(r, 0.016, Vector3(dx, 1.34, 0.145), Color("#ffb347"), 4.0)
+	_caixa(r, Vector3(0.025, 0.04, 0.03), Vector3(0, 1.29, 0.15), Color(0.04, 0.04, 0.05))
+	for dx in [-0.045, -0.015, 0.015, 0.045]:
+		_caixa(r, Vector3(0.016, 0.04, 0.02), Vector3(dx, 1.205, 0.15), Color("#f2ecd8"))
+	# braços
+	var be := _pivo(r, "bE", Vector3(-0.27, 1.1, 0))
+	_caixa(be, Vector3(0.05, 0.26, 0.05), Vector3(0, -0.13, 0), osso)
+	_caixa(be, Vector3(0.045, 0.24, 0.045), Vector3(0, -0.38, 0), osso_e)
+	_caixa(be, Vector3(0.05, 0.32, 0.26), Vector3(-0.07, -0.34, 0.05), Color("#5a4a34"))
+	_caixa(be, Vector3(0.06, 0.06, 0.06), Vector3(-0.1, -0.34, 0.05), Color("#8a7a5a"))
+	var bd := _pivo(r, "bD", Vector3(0.27, 1.1, 0))
+	_caixa(bd, Vector3(0.05, 0.26, 0.05), Vector3(0, -0.13, 0), osso)
+	_caixa(bd, Vector3(0.045, 0.24, 0.045), Vector3(0, -0.38, 0), osso_e)
+	var arma := _pivo(bd, "arma", Vector3(0, -0.42, 0))
+	arma.rotation.x = -1.3
+	_caixa(arma, Vector3(0.05, 0.62, 0.02), Vector3(0, -0.34, 0), Color("#8d7c68"))
+	_caixa(arma, Vector3(0.16, 0.035, 0.04), Vector3(0, -0.04, 0), Color("#6a5a40"))
+	return r
 
 func _esqueleto_aliado() -> Node3D:
 	var osso := Color("#e8e4d0")

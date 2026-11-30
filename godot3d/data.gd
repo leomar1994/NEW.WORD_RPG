@@ -24,6 +24,7 @@ const MON := {
 	"goblin": {"n": "Goblin", "hp": 7, "ca": 15, "atq": 4, "dano": [1,6,2], "xp": 25, "cor": "#6ab04c", "v": 2.2, "ouro": [1,6], "g": 1.0},
 	"lobo": {"n": "Lobo", "hp": 11, "ca": 13, "atq": 4, "dano": [2,4,2], "xp": 30, "cor": "#95a5a6", "v": 3.0, "ouro": [0,2], "g": 1.0},
 	"esqueleto": {"n": "Esqueleto", "hp": 13, "ca": 13, "atq": 4, "dano": [1,6,2], "xp": 40, "cor": "#ecf0f1", "v": 2.0, "ouro": [2,8], "g": 1.0},
+	"zumbi": {"n": "Zumbi", "hp": 22, "ca": 8, "atq": 3, "dano": [1,6,1], "xp": 45, "cor": "#7a8f5a", "v": 1.5, "ouro": [1,6], "g": 1.0},
 	"orc": {"n": "Orc", "hp": 15, "ca": 13, "atq": 5, "dano": [1,12,3], "xp": 60, "cor": "#3d8b37", "v": 2.2, "ouro": [4,12], "g": 1.0},
 	"escorpiao": {"n": "Escorpião Gigante", "hp": 20, "ca": 14, "atq": 5, "dano": [1,8,2], "xp": 70, "cor": "#d35400", "v": 2.4, "ouro": [3,10], "g": 1.0},
 	"mumia": {"n": "Múmia", "hp": 58, "ca": 11, "atq": 5, "dano": [2,6,3], "xp": 200, "cor": "#c9b37a", "v": 1.6, "ouro": [10,30], "g": 1.4},
@@ -40,12 +41,12 @@ const MON := {
 }
 
 const POOL := {
-	"vale": ["goblin", "lobo", "esqueleto", "orc"],
+	"vale": ["goblin", "lobo", "zumbi", "orc"],
 	"deserto": ["escorpiao", "mumia", "esqueleto"],
 	"neve": ["lobo_gelo", "yeti", "orc"],
 	"pantano": ["lagarto", "tronco", "goblin"],
-	"sombria": ["aranha", "ogro", "lobo"],
-	"ruinas": ["espectro", "golem", "esqueleto"],
+	"sombria": ["aranha", "ogro", "zumbi", "lobo"],
+	"ruinas": ["espectro", "golem", "esqueleto", "zumbi"],
 	"vulcao": ["elemental", "troll", "ogro"],
 }
 
