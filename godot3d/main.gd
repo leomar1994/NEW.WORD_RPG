@@ -1047,7 +1047,7 @@ func _drop_equip(M: Dictionary) -> void:
 
 # arma gerada: nível pelo monstro, skill aleatória que só vale empunhada
 func _drop_arma(M: Dictionary, rar: int) -> void:
-	var nv := clampi(Data.nv_mon(int(M["xp"])) + randi_range(-1, 1), 1, 30)
+	var nv := clampi(Data.nv_mon(int(M["xp"])) + randi_range(-1, 1), 1, 10)
 	var bases: Array = []
 	for k in Data.OBJ:
 		var o: Dictionary = Data.OBJ[k]

@@ -356,13 +356,13 @@ const RAR_COR := ["#cfcfcf", "#6fe08a", "#4aa8ff", "#b062ff", "#ff9a2a"]
 const SKILLS_ARMA := ["surto", "segundo_folego", "esquiva", "passo_sombrio", "lamina_veneno", "investida", "giro", "sangria", "terremoto", "lua", "raio_solar", "bastiao"]
 const GRAU_NOME := ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "G"]
 
-# nível da arma pelo monstro (xp 25 -> nv 3 ... xp 450 -> nv 30)
+# nível da arma pelo monstro (xp 25 -> nv 2 ... xp 450 -> nv 10 (nível máximo do jogador))
 static func nv_mon(xp: int) -> int:
-	return clampi(roundi(float(xp) / 15.0) + 1, 1, 30)
+	return clampi(roundi(float(xp) / 45.0) + 1, 1, 10)
 
 # grau da skill (Metin2: M1..G) cresce com nível e raridade
 static func grau(nv: int, rar: int) -> int:
-	return clampi(1 + nv / 4 + rar, 1, 10)
+	return clampi(1 + nv / 2 + rar, 1, 10)
 
 # multiplicador de dano da skill pelo grau
 static func mult_grau(g: int) -> float:
@@ -391,7 +391,7 @@ static func garantir(id: String) -> bool:
 	o["nv"] = nv
 	o["rar"] = rar
 	o["skill"] = pt[3]
-	o["dano"] = int(b["dano"]) + nv / 3 + rar
+	o["dano"] = int(b["dano"]) + nv / 2 + rar
 	o["grau"] = grau(nv, rar)
 	if rar < 3:
 		o.erase("dupla")
@@ -401,7 +401,7 @@ static func garantir(id: String) -> bool:
 		if h % 2 == 0:
 			o["vel"] = 0.02 * float(rar - 1)
 		else:
-			o["pv"] = nv + rar * 2
+			o["pv"] = nv * 2 + rar * 2
 	OBJ[id] = o
 	return true
 
