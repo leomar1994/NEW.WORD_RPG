@@ -82,7 +82,7 @@ func _rodar() -> void:
 		jogo.set("alvo_sel", m)
 	await _quadros(120)
 	# armas geradas: drop, nível, skill, equipar, usar skill, salvar/carregar
-	P["nivel"] = 12
+	P["nivel"] = 10
 	var gid: String = Data.gerar_arma("espada_ferro", 9, "terremoto", 2)
 	print("[fumaca] arma gerada: ", Data.OBJ[gid]["n"], " dano=", Data.OBJ[gid]["dano"], " grau=", Data.OBJ[gid]["grau"], " | ", jogo.call("_desc", gid))
 	P["inv"][gid] = 1
