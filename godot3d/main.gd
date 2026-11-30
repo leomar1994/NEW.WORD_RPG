@@ -684,6 +684,9 @@ func _povoar_regiao(reg: Dictionary) -> void:
 			mons.append(_novo_mon(pool.pick_random(), p))
 
 func _spawn_missao(m: Dictionary) -> void:
+	# só missões de caçada já aceitas têm monstros próprios (as do tutorial pedem coleta/criação)
+	if str(m.get("tipo", "cacada")) != "cacada" or not bool(m.get("aceita", true)):
+		return
 	var c := Vector2(VX, VY - 40)
 	for r in regs:
 		if r["nome"] == m["regiao"]:
