@@ -390,7 +390,7 @@ func _armadura_vis(P: Dictionary) -> void:
 			else:
 				_forma(h, _esfera_m(), Vector3(0, 0.02, -0.005), aco_b, Vector3(0.345, 0.33, 0.36))
 				_forma(h, _caixa_m(0.2, 0.15, 0.04), Vector3(0, -0.04, 0.15), couro)
-				_forma(h, _caixa_m(0.2, 0.025, 0.045), Vector3(0, 0.035, 0.155), Color(0.03, 0.03, 0.04))
+				_forma(h, _caixa_m(0.2, 0.025, 0.045), Vector3(0, 0.035, 0.155), _mat(Color(0.03, 0.03, 0.04)))
 				_forma(h, _cilindro_m(0.0, 0.035, 0.2), Vector3(0, 0.2, -0.02), aco_b, Vector3.ONE, Vector3(-0.25, 0, 0))
 				if cap == "elmo_alado":
 					for sd in [-1.0, 1.0]:
