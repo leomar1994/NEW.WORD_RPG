@@ -281,12 +281,13 @@ func _arma_vis(P: Dictionary) -> void:
 		velho.queue_free()
 	var def: Array = heroi.get_meta("lamina_def", [])
 	var sks := heroi.find_children("*", "Skeleton3D", true, false)
-	var usar := ESPADAS.has(arma) and not sks.is_empty() and heroi.has_meta("lamina_def")
+	var abase: String = String(Data.OBJ[arma].get("base", arma)) if arma != "" else ""
+	var usar := ESPADAS.has(abase) and not sks.is_empty() and heroi.has_meta("lamina_def")
 	var sw: Node3D = null
 	if usar:
 		var rar := int(Data.OBJ[arma].get("rar", 0))
 		var cores := [Color("#c4cad2"), Color("#d8e0ea"), Color("#e6d9a0"), Color("#d9a0a0"), Color("#b9a0e6")]
-		sw = _espada_modelo(String(ESPADAS[arma][0]), float(ESPADAS[arma][1]), cores[clampi(rar, 0, 4)])
+		sw = _espada_modelo(String(ESPADAS[abase][0]), float(ESPADAS[abase][1]), cores[clampi(rar, 0, 4)])
 	for n in def:
 		if is_instance_valid(n):
 			(n as Node3D).visible = sw == null

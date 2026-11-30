@@ -523,6 +523,13 @@ func _carregar() -> void:
 	_povoar_recursos_inicial()
 	for r in regs:
 		_povoar_regiao(r)
+	combo = 0
+	skill_mult = 1.0
+	for src in [P["inv"], bau, P["eq"]]:
+		for gk in src.keys():
+			var gid: String = gk if src != P["eq"] else String(P["eq"][gk])
+			if gid.begins_with("g|"):
+				Data.garantir(gid)
 	for k in Data.OBJ:
 		if not P["inv"].has(k):
 			P["inv"][k] = 0
@@ -894,6 +901,7 @@ func _atacar(m: Dictionary, esp := "") -> void:
 		_flutuar(Vector2(m["x"], m["y"] - 20), "Errou (%d vs CA %d)" % [tot, M["ca"]], "#aaaaaa")
 		_log("🎲 %d+%d=%d vs CA %d — erro" % [dado, bonus, tot, M["ca"]], "#999999")
 		return
+	_combo_up()
 	var dm: int = Data.dados(2 if crit else 1, int(c["dado"]))
 	if not c.get("ranged", false):
 		dm += Data.modv(int(P["a"][c["mira"]]))
@@ -920,7 +928,13 @@ func _sangue(pos: Vector2, n: int, c: Color) -> void:
 		var a := randf() * TAU
 		parts.append({"p": pos, "v": Vector2(cos(a), sin(a) - 0.6) * randf_range(30.0, 90.0), "life": randf_range(0.3, 0.7), "c": c})
 
+var skill_mult := 1.0
+var combo := 0
+var combo_t := 0.0
+
 func _ferir(m: Dictionary, dm: int, crit := false) -> void:
+	if skill_mult != 1.0:
+		dm = maxi(1, roundi(float(dm) * skill_mult))
 	som.tocar("golpe", -6.0)
 	som.tocar("acerto", 0.0 if not crit else 3.0)
 	m["hp"] -= dm
@@ -1007,6 +1021,9 @@ func _drop_equip(M: Dictionary) -> void:
 	elif r < 0.35 + 0.1 * forca:
 		rar = 1
 	var gr := randf() < 0.30
+	if not gr and randf() < 0.55:
+		_drop_arma(M, rar)
+		return
 	var pool: Array = []
 	for k in Data.OBJ:
 		var o: Dictionary = Data.OBJ[k]
@@ -1016,9 +1033,6 @@ func _drop_equip(M: Dictionary) -> void:
 		if gr:
 			var hm: Dictionary = Data.HAB.get(o.get("magia", ""), {})
 			if t == "grimorio" and P["cls"] == "Mago" and not P["gri"].has(o["magia"]) and (hm.get("esc", "todas") == "todas" or hm.get("esc", "") == P.get("escola", "")):
-				pool.append(k)
-		elif t == "arma":
-			if (String(o.get("tipo", "")) == "cajado") == _conj() or randf() < 0.2:
 				pool.append(k)
 		elif t == "armadura" or t in ["elmo", "luvas", "botas", "escudo", "amuleto", "anel", "ombreira", "grevas"]:
 			pool.append(k)
@@ -1030,6 +1044,28 @@ func _drop_equip(M: Dictionary) -> void:
 		_flutuar(Vector2(P["x"], P["y"] - 40), Data.OBJ[dk]["n"], Data.RAR_COR[rar])
 	else:
 		_log("Bolsa cheia! Deixou %s para trás." % Data.OBJ[dk]["n"], "#e74c3c")
+
+# arma gerada: nível pelo monstro, skill aleatória que só vale empunhada
+func _drop_arma(M: Dictionary, rar: int) -> void:
+	var nv := clampi(Data.nv_mon(int(M["xp"])) + randi_range(-1, 1), 1, 30)
+	var bases: Array = []
+	for k in Data.OBJ:
+		var o: Dictionary = Data.OBJ[k]
+		if o["t"] == "arma" and not String(k).begins_with("g|") and (String(o.get("tipo", "")) == "cajado") == _conj():
+			if int(o.get("rar", 0)) <= rar + 1:
+				bases.append(k)
+	if bases.is_empty():
+		return
+	var base: String = bases[randi() % bases.size()]
+	var sk: String = Data.SKILLS_ARMA[randi() % Data.SKILLS_ARMA.size()]
+	var id := Data.gerar_arma(base, nv, sk, rar)
+	if not P["inv"].has(id):
+		P["inv"][id] = 0
+	if _dar(id):
+		_log("⚔ Drop %s: %s!" % [Data.RAR_NOME[rar], Data.OBJ[id]["n"]], Data.RAR_COR[rar])
+		_flutuar(Vector2(P["x"], P["y"] - 40), Data.OBJ[id]["n"], Data.RAR_COR[rar])
+	else:
+		_log("Bolsa cheia! Deixou %s para trás." % Data.OBJ[id]["n"], "#e74c3c")
 
 func _usar_q(alvo = null) -> void:
 	if parado or P["cdA"] > 0 or P["pv"] <= 0 or P.get("def", false):
@@ -1082,9 +1118,33 @@ func _dados_extra() -> int:
 
 func _skill_equip(slot: String) -> String:
 	var k: String = P["eq"][slot]
-	if k == "" or not (P["cls"] in ["Guerreiro", "Ladino"]):
+	if k == "":
+		return ""
+	if slot == "arma" and k.begins_with("g|"):
+		return String(Data.OBJ[k].get("skill", ""))
+	if not (P["cls"] in ["Guerreiro", "Ladino"]):
 		return ""
 	return String(Data.OBJ[k].get("skill", ""))
+
+# skill da arma empunhada (V): grau estilo Metin2 + combo estilo Cabal
+func _usar_skill_arma() -> void:
+	var sk := _skill_equip("arma")
+	if sk == "":
+		_log("Esta arma não tem skill. Armas que caem dos monstros têm skill própria.", "#999999")
+		return
+	var o: Dictionary = Data.OBJ[P["eq"][("arma")]]
+	var g := int(o.get("grau", 1))
+	skill_mult = Data.mult_grau(g) * (1.0 + 0.06 * float(combo))
+	_usar_hab(sk, true)
+	skill_mult = 1.0
+	if float(P["cds"].get(sk, 0.0)) > 0.0:
+		_combo_up(2)
+
+func _combo_up(n := 1) -> void:
+	combo = mini(combo + n, 10)
+	combo_t = 4.0
+	if combo >= 3:
+		_flutuar(Vector2(P["x"], P["y"] - 56), "Combo x%d" % combo, "#ffd166")
 
 func _arma_dupla() -> bool:
 	var k: String = P["eq"]["arma"]
@@ -1095,8 +1155,8 @@ func _usar_f() -> void:
 		return
 	var c: Dictionary = Data.CLASSES[P["cls"]]
 	var ska := _skill_equip("arma")
-	if ska != "":
-		_usar_hab(ska, true)
+	if ska != "" and (P["cls"] in ["Guerreiro", "Ladino"]):
+		_usar_skill_arma()
 		return
 	if P["cls"] == "Clérigo" and P["eq"]["arma"] == "":
 		_log("Equipe uma arma: o Clérigo canaliza a fé através dela.", "#e74c3c")
@@ -1184,7 +1244,7 @@ func _cabe(k: String, q: int) -> bool:
 func _dar(k: String, q := 1) -> bool:
 	if not _cabe(k, q):
 		return false
-	P["inv"][k] += q
+	P["inv"][k] = int(P["inv"].get(k, 0)) + q
 	_mis_evento("item", k, q)
 	return true
 
@@ -1218,6 +1278,9 @@ func _slot_de(k: String) -> String:
 func _equipar(k: String) -> void:
 	var s := _slot_de(k)
 	if s == "" or int(P["inv"][k]) <= 0:
+		return
+	if int(Data.OBJ[k].get("nv", 0)) > int(P["nivel"]):
+		_log("Precisa de nível %d para equipar." % int(Data.OBJ[k]["nv"]), "#e74c3c")
 		return
 	if s == "arma":
 		var tipo := String(Data.OBJ[k].get("tipo", "lamina"))
@@ -1337,6 +1400,13 @@ func _desc(k: String) -> String:
 			ex += " · ataque duplo"
 		if o.has("slots"):
 			ex += " · +%d espaço(s) de magia" % int(o["slots"])
+		if o.has("nv"):
+			ex += " · Nv.%d · skill grau %s (+%d%% dano)" % [int(o["nv"]), Data.GRAU_NOME[int(o["grau"]) - 1], int(round((Data.mult_grau(int(o["grau"])) - 1.0) * 100.0))]
+			if o.has("vel"):
+				ex += " · +%d%% vel." % int(float(o["vel"]) * 100.0)
+			if o.has("pv"):
+				ex += " · +%d PV" % int(o["pv"])
+			ex += " · tecla V"
 		return "%s+%d dano%s · %s · %.1f kg" % [rr, int(o["dano"]), ex, "cajado" if o.get("tipo", "") == "cajado" else "arma", float(o["p"])]
 	if t == "armadura":
 		return "%s+%d CA%s · %.1f kg" % [rr, int(o["ca"]), (" · skill: %s" % Data.HAB[o["skill"]]["n"]) if o.has("skill") else "", float(o["p"])]
@@ -2625,6 +2695,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_9: _usar_slot(8)
 		KEY_0: _usar_slot(9)
 		KEY_E: _falar()
+		KEY_V: _usar_skill_arma()
 		KEY_F12:
 			# atalho de teste: encolhe a janela e alterna entre esquerda/direita (teste com 2 instâncias)
 			var jan := get_window()
@@ -2733,6 +2804,10 @@ func _process(dt: float) -> void:
 		bau_aberto = false
 	P["cdA"] = max(0.0, P["cdA"] - dt)
 	P["cdF"] = max(0.0, P["cdF"] - dt)
+	if combo > 0:
+		combo_t -= dt
+		if combo_t <= 0.0:
+			combo = 0
 	P["atq_t"] = max(0.0, P["atq_t"] - dt)
 	P["dano_t"] = max(0.0, P["dano_t"] - dt)
 	for tk in ["surto", "escudo", "esq", "bencao", "sangria"]:

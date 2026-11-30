@@ -81,6 +81,21 @@ func _rodar() -> void:
 		P["y"] = float(m["y"])
 		jogo.set("alvo_sel", m)
 	await _quadros(120)
+	# armas geradas: drop, nível, skill, equipar, usar skill, salvar/carregar
+	P["nivel"] = 12
+	var gid: String = Data.gerar_arma("espada_ferro", 9, "terremoto", 2)
+	print("[fumaca] arma gerada: ", Data.OBJ[gid]["n"], " dano=", Data.OBJ[gid]["dano"], " grau=", Data.OBJ[gid]["grau"], " | ", jogo.call("_desc", gid))
+	P["inv"][gid] = 1
+	jogo.call("_equipar", gid)
+	print("[fumaca] skill da arma: ", jogo.call("_skill_equip", "arma"), " equipada=", P["eq"]["arma"] == gid)
+	jogo.call("_usar_skill_arma")
+	for i in 40:
+		jogo.call("_drop_arma", {"xp": 150}, randi() % 5)
+	await _quadros(10)
+	jogo.set("arq_save", "user://fumaca_teste.dat")
+	await jogo.call("_salvar", false)
+	jogo.call("_carregar")
+	print("[fumaca] arma depois de carregar: ", jogo.get("P")["eq"]["arma"])
 	# salvar e carregar
 	jogo.set("arq_save", "user://fumaca_teste.dat")
 	await jogo.call("_salvar", false)

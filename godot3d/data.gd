@@ -108,7 +108,7 @@ static func dados(n: int, faces: int) -> int:
 const FORMA := {"lobo": "quad", "lobo_gelo": "quad", "aranha": "aranha", "escorpiao": "aranha", "esqueleto": "esq", "espectro": "fantasma"}
 
 # Objetos do jogo: t = tipo, p = peso (kg). Consumíveis, materiais, armas, armaduras e mochilas.
-const OBJ := {
+static var OBJ := {
 	"pocao": {"n": "Poção de Cura", "t": "consumo", "p": 0.5, "d": "Cura 2d4+2 PV"},
 	"grande": {"n": "Poção de Cura Maior", "t": "consumo", "p": 0.8, "d": "Cura 4d4+4 PV"},
 	"energia": {"n": "Poção de Energia", "t": "consumo", "p": 0.5, "d": "Restaura espaços de magia"},
@@ -351,6 +351,59 @@ const CLASSE_EXTRA := {
 
 const RAR_NOME := ["Comum", "Incomum", "Raro", "Épico", "Lendário"]
 const RAR_COR := ["#cfcfcf", "#6fe08a", "#4aa8ff", "#b062ff", "#ff9a2a"]
+
+# ---------- armas geradas (drop): o id carrega tudo: g|base|nivel|skill|raridade ----------
+const SKILLS_ARMA := ["surto", "segundo_folego", "esquiva", "passo_sombrio", "lamina_veneno", "investida", "giro", "sangria", "terremoto", "lua", "raio_solar", "bastiao"]
+const GRAU_NOME := ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "G"]
+
+# nível da arma pelo monstro (xp 25 -> nv 3 ... xp 450 -> nv 30)
+static func nv_mon(xp: int) -> int:
+	return clampi(roundi(float(xp) / 15.0) + 1, 1, 30)
+
+# grau da skill (Metin2: M1..G) cresce com nível e raridade
+static func grau(nv: int, rar: int) -> int:
+	return clampi(1 + nv / 4 + rar, 1, 10)
+
+# multiplicador de dano da skill pelo grau
+static func mult_grau(g: int) -> float:
+	return 1.0 + 0.12 * float(g - 1)
+
+static func gerar_arma(base: String, nv: int, skill: String, rar: int) -> String:
+	var id := "g|%s|%d|%s|%d" % [base, nv, skill, rar]
+	garantir(id)
+	return id
+
+# registra no OBJ um id gerado (também ao carregar um save)
+static func garantir(id: String) -> bool:
+	if OBJ.has(id):
+		return true
+	if not id.begins_with("g|"):
+		return false
+	var pt := id.split("|")
+	if pt.size() != 5 or not OBJ.has(pt[1]) or not HAB.has(pt[3]):
+		return false
+	var b: Dictionary = OBJ[pt[1]]
+	var nv := int(pt[2])
+	var rar := int(pt[4])
+	var o: Dictionary = b.duplicate(true)
+	o["n"] = "%s «%s» Nv.%d" % [b["n"], HAB[pt[3]]["n"], nv]
+	o["base"] = pt[1]
+	o["nv"] = nv
+	o["rar"] = rar
+	o["skill"] = pt[3]
+	o["dano"] = int(b["dano"]) + nv / 3 + rar
+	o["grau"] = grau(nv, rar)
+	if rar < 3:
+		o.erase("dupla")
+	# bônus aleatório fixo por arma (determinístico pelo id)
+	var h := id.hash()
+	if rar >= 2:
+		if h % 2 == 0:
+			o["vel"] = 0.02 * float(rar - 1)
+		else:
+			o["pv"] = nv + rar * 2
+	OBJ[id] = o
+	return true
 
 const CONJURADORES := ["Mago", "Bruxo", "Feiticeiro"]
 # escolas do Mago: nome, cor e ajuste de atributos
