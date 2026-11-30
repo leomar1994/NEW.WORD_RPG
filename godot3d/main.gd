@@ -18,6 +18,8 @@ var colh = null              # coleta em andamento
 var camp = null              # acampamento temporário {x,y,fim,aviso}
 var t_camp := 0.0
 var mis = null                # missão atual
+var tut := 99                  # etapa do tutorial (>= tamanho da lista = concluído)
+var alvo_sel = null            # monstro selecionado com o clique (ataque automático)
 var feitas := 0
 
 # jogador
@@ -187,6 +189,13 @@ func _iniciar_servidor(args: PackedStringArray) -> void:
 		_carregar()
 	else:
 		_novo_jogo("Guerreiro")
+	tut = 99
+	if str(mis.get("tipo", "cacada")) != "cacada" or not bool(mis.get("aceita", true)):
+		for mo in mons:
+			mo["missao"] = false
+		mis = _missao_local()
+		mis["aceita"] = true
+		_spawn_missao(mis)
 	P["x"] = VX * T * 1.0
 	P["y"] = VY * T * 1.0
 	P["pv"] = 9999
@@ -403,15 +412,16 @@ func _novo_jogo(cls: String, opt := {}) -> void:
 	_povoar_inicial()
 	_povoar_recursos_inicial()
 	_hab_auto()
+	tut = 0
 	mis = _missao_local()
-	_spawn_missao(mis)
+	alvo_sel = null
 	tela = "jogo"
 	parado = false
 	dlgl.text = ""
 	print("[tempo] novo jogo (gerar mapa e monstros): ", Time.get_ticks_msec() - tn, " ms")
-	_log("Bem-vindo! A Guilda (porta de baixo da vila) tem uma missão. Cada missão cumprida abre novas terras.", "#f1c40f")
+	_log("Bem-vindo! Fale com a Capitã Vera na Guilda (porta de baixo da vila): ela ensina o básico com as primeiras missões. Chegue perto dela e aperte E.", "#f1c40f")
 	_salvar()
-	_log("Controles: W anda, S recua, A/D andam de lado. Segure o botão direito do mouse e arraste para girar a câmera livremente; o boneco vira para onde anda. Mouse: clique ataca/coleta, roda dá zoom. Dica: aperte E perto de árvores, minérios e ervas para coletar. Crie um Kit de Acampamento (bolsa > Criar) para descansar em terras distantes.", "#c9a24a")
+	_log("Controles: W anda, S recua, A/D andam de lado. Segure o botão direito do mouse e arraste para girar a câmera livremente; o boneco vira para onde anda. Mouse: clique em um monstro para selecioná-lo e atacar automaticamente (clique nele de novo para soltar), roda dá zoom. Dica: aperte E perto de árvores, minérios e ervas para coletar. Crie um Kit de Acampamento (bolsa > Criar) para descansar em terras distantes.", "#c9a24a")
 
 # ===================== SALVAR / CARREGAR =====================
 var arq_save := "user://reinos_save.dat"
@@ -432,7 +442,7 @@ func _info_save() -> Array:
 func _salvar(aviso := false) -> void:
 	if tela != "jogo" or P.is_empty():
 		return
-	var d := {"v": 1, "wseed": wseed, "regs": regs, "feitas": feitas, "mis": mis, "bau": bau, "P": P.duplicate(true)}
+	var d := {"v": 1, "wseed": wseed, "regs": regs, "feitas": feitas, "mis": mis, "tut": tut, "bau": bau, "P": P.duplicate(true)}
 	var f := FileAccess.open(arq_save, FileAccess.WRITE)
 	if f == null:
 		return
@@ -458,6 +468,8 @@ func _carregar() -> void:
 	regs = d["regs"]
 	feitas = int(d["feitas"])
 	mis = d["mis"]
+	tut = int(d.get("tut", Data.TUTORIAL.size()))
+	alvo_sel = null
 	bau = d["bau"]
 	P = d["P"]
 	P["nome"] = conta.nome if online else str(P.get("nome", ""))
@@ -673,14 +685,23 @@ func _slot_livre() -> int:
 	return -1
 
 func _missao_local() -> Dictionary:
+	if tut < Data.TUTORIAL.size():
+		var tm: Dictionary = Data.TUTORIAL[tut].duplicate(true)
+		tm["n"] = 0
+		tm["aceita"] = false
+		tm["tut"] = tut
+		tm["regiao"] = "Vila"
+		tm["epilogo"] = "Muito bem! Cada missão cumprida te deixa mais perto de virar um herói."
+		tm["nova"] = null
+		return tm
 	var disp := _monstros_disponiveis()
-	var alvo: String = "goblin" if feitas == 0 else String(disp.pick_random())
-	var qtd := 4 if feitas == 0 else randi_range(3, 6)
+	var alvo: String = "goblin" if feitas == Data.TUTORIAL.size() else String(disp.pick_random())
+	var qtd := 4 if feitas == Data.TUTORIAL.size() else randi_range(3, 6)
 	var nome: String = Data.MON[alvo]["n"]
 	var falas := ["Os %ss estão incomodando a região. Elimine %d deles, viajante." % [nome, qtd],
 		"Preciso de alguém corajoso: %d %ss ameaçam nossas rotas." % [qtd, nome],
 		"A Guilda paga bem por %d %ss derrotados. Aceita?" % [qtd, nome]]
-	var m := {"titulo": "Caçada: " + nome, "fala": falas.pick_random(), "alvo": alvo, "qtd": qtd, "n": 0,
+	var m := {"titulo": "Caçada: " + nome, "fala": falas.pick_random(), "tipo": "cacada", "aceita": false, "alvo": alvo, "qtd": qtd, "n": 0,
 		"xp": int(qtd * int(Data.MON[alvo]["xp"]) * 0.8 + 60),
 		"ouro": qtd * (int(Data.MON[alvo]["ouro"][1]) + 3),
 		"regiao": "Vale Inicial", "epilogo": "Bom trabalho! O caminho para novas terras se abriu.", "nova": null}
@@ -691,6 +712,60 @@ func _missao_local() -> Dictionary:
 		m["nova"] = {"bioma": b, "nome": String(Data.NOMES[b].pick_random()), "desc": ""}
 	return m
 
+func _mis_objetivo(m: Dictionary) -> String:
+	var t := str(m.get("tipo", "cacada"))
+	if t == "coleta":
+		return "Coletar %s %d/%d" % [Data.OBJ[m["alvo"]]["n"], m["n"], m["qtd"]]
+	if t == "ter":
+		return "Ter na bolsa: %s %d/%d" % [Data.OBJ[m["alvo"]]["n"], m["n"], m["qtd"]]
+	if t == "criar":
+		return "Fabricar: %s %d/%d" % [Data.OBJ[m["alvo"]]["n"], m["n"], m["qtd"]]
+	return "%s %d/%d · Onde: %s" % [Data.MON[m["alvo"]]["n"], m["n"], m["qtd"], m["regiao"]]
+
+func _mis_resumo() -> String:
+	if mis == null:
+		return ""
+	var pronta := int(mis["n"]) >= int(mis["qtd"])
+	if not bool(mis.get("aceita", true)):
+		return "%s — fale com a Capitã Vera (Guilda) para aceitar" % mis["titulo"]
+	if pronta:
+		return "%s — cumprida! Volte à Capitã Vera para receber a recompensa" % mis["titulo"]
+	return "%s — %s" % [mis["titulo"], _mis_objetivo(mis)]
+
+# progresso de missões que não são caçadas (coletar, ter, fabricar)
+func _mis_evento(tipo: String, id: String, q := 1) -> void:
+	if mis == null or not bool(mis.get("aceita", true)) or rede.modo == "cliente":
+		return
+	if int(mis["n"]) >= int(mis["qtd"]):
+		return
+	var t := str(mis.get("tipo", "cacada"))
+	if t == "coleta" and tipo == "item" and mis["alvo"] == id:
+		mis["n"] = mini(int(mis["qtd"]), int(mis["n"]) + q)
+	elif t == "criar" and tipo == "criar" and mis["alvo"] == id:
+		mis["n"] = int(mis["n"]) + q
+	elif t == "ter" and (tipo == "item" or tipo == "criar"):
+		mis["n"] = mini(int(mis["qtd"]), int(P["inv"].get(mis["alvo"], 0)))
+	else:
+		return
+	if int(mis["n"]) >= int(mis["qtd"]):
+		_mis_pronta()
+
+func _mis_pronta() -> void:
+	if servidor:
+		_concluir_missao()
+		return
+	_log("✅ Missão cumprida: %s! Volte à Capitã Vera (Guilda) para receber a recompensa." % mis["titulo"], "#f1c40f")
+	som.tocar("nivel")
+
+func _aceitar_missao() -> void:
+	mis["aceita"] = true
+	if str(mis.get("tipo", "cacada")) == "cacada":
+		_spawn_missao(mis)
+	else:
+		_mis_evento("item", "")   # já tem o item pedido?
+	_log("📜 Missão aceita: %s" % mis["titulo"], "#f1c40f")
+	rede.sincronizar_mundo()
+
 func _concluir_missao() -> void:
 	var m: Dictionary = mis
 	P["xp"] += int(m["xp"])
@@ -698,7 +773,14 @@ func _concluir_missao() -> void:
 	_log("📜 Missão cumprida: %s (+%d XP, +%d ouro)" % [m["titulo"], m["xp"], m["ouro"]], "#f1c40f")
 	_log("“%s”" % m["epilogo"], "#c9a24a")
 	var terra: String = String(m["nova"]["nome"]) if m["nova"] != null else "o vale"
-	narr.narrar("missao", "%s|O herói (%s nível %d) acabou de cumprir a missão '%s'. Epílogo: %s. Uma nova terra foi revelada: %s." % [terra, P["cls"], P["nivel"], m["titulo"], m["epilogo"], terra])
+	if not m.has("tut"):
+		narr.narrar("missao", "%s|O herói (%s nível %d) acabou de cumprir a missão '%s'. Epílogo: %s. Uma nova terra foi revelada: %s." % [terra, P["cls"], P["nivel"], m["titulo"], m["epilogo"], terra])
+	if m.has("dar"):
+		for ik in m["dar"]:
+			if _dar(str(ik), int(m["dar"][ik])):
+				_log("🎁 Recebeu: %s ×%d" % [Data.OBJ[ik]["n"], int(m["dar"][ik])], "#f39c12")
+	if m.has("tut"):
+		tut = int(m["tut"]) + 1
 	for mo in mons:
 		mo["missao"] = false
 	feitas += 1
@@ -712,8 +794,11 @@ func _concluir_missao() -> void:
 		_povoar_recursos_reg(reg)
 		_log("🗺 O mundo se expande: %s (%s) foi revelada!" % [reg["nome"], Data.BIOMAS[reg["bioma"]]], "#74b9ff")
 	mis = _missao_local()
-	_spawn_missao(mis)
-	_log("📜 Nova missão da Guilda: " + String(mis["titulo"]), "#f1c40f")
+	if servidor:
+		mis["aceita"] = true
+		_spawn_missao(mis)
+	else:
+		_log("📜 A Capitã Vera tem uma nova missão para você: %s" % mis["titulo"], "#f1c40f")
 	rede.sincronizar_mundo()
 
 func _subir_nivel() -> void:
@@ -867,10 +952,10 @@ func _recompensa_morte(m: Dictionary) -> void:
 				_log("🎒 Coletou: %s ×%d" % [Data.OBJ[mk]["n"], mq], "#f39c12")
 			else:
 				_log("Bolsa cheia! Deixou %s para trás." % Data.OBJ[mk]["n"], "#e74c3c")
-		if rede.modo != "cliente" and mis != null and mis["alvo"] == m["id"] and int(mis["n"]) < int(mis["qtd"]):
+		if rede.modo != "cliente" and mis != null and str(mis.get("tipo", "cacada")) == "cacada" and bool(mis.get("aceita", true)) and mis["alvo"] == m["id"] and int(mis["n"]) < int(mis["qtd"]):
 			mis["n"] += 1
 			if int(mis["n"]) >= int(mis["qtd"]):
-				_concluir_missao()
+				_mis_pronta()
 		if P["cls"] == "Bruxo":
 			P["slots"] = mini(_slots_max(), int(P["slots"]) + 1)   # colhe a alma do inimigo
 		_subir_nivel()
@@ -915,11 +1000,11 @@ func _drop_equip(M: Dictionary) -> void:
 	else:
 		_log("Bolsa cheia! Deixou %s para trás." % Data.OBJ[dk]["n"], "#e74c3c")
 
-func _usar_q() -> void:
+func _usar_q(alvo = null) -> void:
 	if parado or P["cdA"] > 0 or P["pv"] <= 0 or P.get("def", false):
 		return
 	var c: Dictionary = Data.CLASSES[P["cls"]]
-	var m = _perto_mira(float(c["alc"]) + 0.4)
+	var m = alvo if alvo != null else _perto_mira(float(c["alc"]) + 0.4)
 	P["cdA"] = 0.2 if float(P.get("surto", 0.0)) > 0.0 else 0.6
 	if m == null and _no_perto() != null:
 		P["cdA"] = 0.0
@@ -1063,6 +1148,7 @@ func _dar(k: String, q := 1) -> bool:
 	if not _cabe(k, q):
 		return false
 	P["inv"][k] += q
+	_mis_evento("item", k, q)
 	return true
 
 func _bonus_dano() -> int:
@@ -1145,6 +1231,7 @@ func _criar(i: int) -> void:
 		_log("Sem espaço na bolsa para o item criado.", "#e74c3c")
 		return
 	_log("Criou %s." % Data.OBJ[r["r"]]["n"], "#7bed9f")
+	_mis_evento("criar", str(r["r"]))
 
 func bau_perto() -> bool:
 	return Vector2(P["x"], P["y"]).distance_to(bau_pos) < T * 2.4
@@ -1705,8 +1792,11 @@ func _usar_hab(id: String, ext := false) -> void:
 		_log("Sem espaços de magia! Descanse ou use a Poção de Energia.", "#e74c3c")
 		return
 	var pos := Vector2(P["x"], P["y"])
-	P["rumo"] = cam_rumo
-	var fr := Vector2(sin(cam_rumo), cos(cam_rumo))
+	var ang_h := cam_rumo
+	if alvo_sel != null and alvo_sel["morto"] == 0:
+		ang_h = atan2(float(alvo_sel["x"]) - float(P["x"]), float(alvo_sel["y"]) - float(P["y"]))
+	P["rumo"] = ang_h
+	var fr := Vector2(sin(ang_h), cos(ang_h))
 	match id:
 		"surto":
 			P["surto"] = 6.0
@@ -2064,6 +2154,51 @@ func _clicar(pos: Vector2) -> bool:
 			return true
 	return false
 
+# Tab: seleciona o monstro vivo mais próximo (aperte de novo para o próximo da fila)
+func _alvo_proximo() -> void:
+	if tela != "jogo" or parado or dlg != "":
+		return
+	var pos := Vector2(P["x"], P["y"])
+	var melhor = null
+	var bd := T * 10.0
+	for m in mons:
+		if m["morto"] != 0 or m == alvo_sel:
+			continue
+		var d := Vector2(m["x"], m["y"]).distance_to(pos)
+		if d < bd:
+			bd = d
+			melhor = m
+	if melhor != null:
+		alvo_sel = melhor
+		_log("🎯 Alvo: %s." % Data.MON[melhor["id"]]["n"], "#ff9f80")
+
+# Clique em um monstro: seleciona como alvo (ataque automático). Clicar de novo no mesmo solta o alvo.
+func _selecionar(pos: Vector2) -> bool:
+	if tela != "jogo" or parado or dlg != "":
+		return false
+	var h := _chao(pos)
+	if h == Vector2.INF:
+		return false
+	var melhor = null
+	var bd := T * 1.7
+	for m in mons:
+		if m["morto"] != 0:
+			continue
+		var d := Vector2(m["x"], m["y"]).distance_to(h)
+		if d < bd:
+			bd = d
+			melhor = m
+	if melhor == null:
+		return false
+	ignora_clique = Time.get_ticks_msec() + 300
+	if alvo_sel == melhor:
+		alvo_sel = null
+		_log("Alvo solto.", "#aaaaaa")
+	else:
+		alvo_sel = melhor
+		_log("🎯 Alvo: %s. Ataque automático ligado (chegue perto para atacar)." % Data.MON[melhor["id"]]["n"], "#ff9f80")
+	return true
+
 # Monstro vivo dentro do alcance (em tiles) mais alinhado com a direção do mouse (até ~60 graus).
 func _perto_mira(raio: float):
 	var melhor = null
@@ -2119,15 +2254,32 @@ func _falar() -> void:
 func _texto_dialogo() -> void:
 	var t := ""
 	if dlg == "guilda":
-		t = "Capitã Vera (Guilda)\n“%s”\n%s: %s %d/%d · Onde: %s\nRecompensa: %d XP e %d ouro. Ao cumprir, novas terras se abrem.\n\n[2] Fechar" % [mis["fala"], mis["titulo"], Data.MON[mis["alvo"]]["n"], mis["n"], mis["qtd"], mis["regiao"], mis["xp"], mis["ouro"]]
-		if int(mis["n"]) == 0:
-			t += "   [1] Pedir outra missão"
+		var aceita := bool(mis.get("aceita", true))
+		var pronta := int(mis["n"]) >= int(mis["qtd"])
+		var extra := ""
+		if mis.has("dar") and (mis["dar"] as Dictionary).size() > 0:
+			extra = " + itens"
+		t = "Capitã Vera (Guilda)\n"
+		if pronta and aceita:
+			t += "“Você conseguiu! Aqui está o que lhe prometi.”\n%s\nRecompensa: %d XP e %d ouro%s.\n\n[1] Receber recompensa   [2] Fechar" % [mis["titulo"], mis["xp"], mis["ouro"], extra]
+		else:
+			t += "“%s”\n%s — %s\nRecompensa: %d XP e %d ouro%s.\n\n" % [mis["fala"], mis["titulo"], _mis_objetivo(mis), mis["xp"], mis["ouro"], extra]
+			if rede.modo == "cliente":
+				t += "(missão do grupo, controlada pelo servidor)   [2] Fechar"
+			elif not aceita:
+				t += "[1] Aceitar missão   [2] Fechar"
+				if not mis.has("tut"):
+					t += "   [3] Outra missão"
+			else:
+				t += "[2] Fechar"
+				if not mis.has("tut") and int(mis["n"]) == 0:
+					t += "   [3] Abandonar e pedir outra"
 	elif dlg == "sacerdote":
 		P["pv"] = P["pvmax"]
 		P["slots"] = _slots_max()
 		t = "Sacerdotisa Ana\n“Que a luz o proteja.” Vida e magias restauradas.\n\n[2] Fechar"
 	elif dlg == "mercador":
-		t = "Mercadora Lia — você tem %d ouro\n[1] Poção de Cura (25)   [3] Poção de Cura Maior (70)   [4] Poção de Energia (40)\n\n[2] Fechar" % P["ouro"]
+		t = "Mercadora Lia — você tem %d ouro\n[1] Poção de Cura (25)   [3] Poção de Cura Maior (70)   [4] Poção de Energia (40)\n[5] Picareta Simples (35)   [6] Machado Simples (30)\n\n[2] Fechar" % P["ouro"]
 	dlgl.text = t
 
 func _dialogo_tecla(k: int) -> void:
@@ -2135,16 +2287,23 @@ func _dialogo_tecla(k: int) -> void:
 		dlg = ""
 		dlgl.text = ""
 		return
-	if dlg == "guilda" and k == KEY_1 and int(mis["n"]) == 0:
+	if dlg == "guilda":
 		if rede.modo == "cliente":
-			_log("🌐 Só o anfitrião troca a missão do grupo.", "#f39c12")
 			return
-		for mo in mons:
-			mo["missao"] = false
-		mis = _missao_local()
-		_spawn_missao(mis)
-		rede.sincronizar_mundo()
-		_texto_dialogo()
+		var aceita := bool(mis.get("aceita", true))
+		var pronta := int(mis["n"]) >= int(mis["qtd"])
+		if k == KEY_1 and pronta and aceita:
+			_concluir_missao()
+			_texto_dialogo()
+		elif k == KEY_1 and not aceita:
+			_aceitar_missao()
+			_texto_dialogo()
+		elif k == KEY_3 and not mis.has("tut") and (not aceita or int(mis["n"]) == 0):
+			for mo in mons:
+				mo["missao"] = false
+			mis = _missao_local()
+			rede.sincronizar_mundo()
+			_texto_dialogo()
 	elif dlg == "mercador":
 		var chave := ""
 		if k == KEY_1:
@@ -2153,6 +2312,10 @@ func _dialogo_tecla(k: int) -> void:
 			chave = "grande"
 		elif k == KEY_4:
 			chave = "energia"
+		elif k == KEY_5:
+			chave = "picareta_simples"
+		elif k == KEY_6:
+			chave = "machado_simples"
 		if chave != "":
 			var preco: int = Data.ITENS[chave][1]
 			if int(P["ouro"]) >= preco:
@@ -2214,7 +2377,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 		inclina = clampf(inclina + ev.relative.y * 0.25, 8.0, 80.0)
 		return
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-		_clicar(ev.position)
+		if not _clicar(ev.position):
+			_selecionar(ev.position)
 		return
 	if not (ev is InputEventKey) or not ev.pressed or ev.echo:
 		return
@@ -2311,6 +2475,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_MINUS, KEY_KP_SUBTRACT: zoom = clampf(zoom + 1.5, 6.0, 26.0)
 		KEY_EQUAL, KEY_KP_ADD: zoom = clampf(zoom - 1.5, 6.0, 26.0)
 		KEY_F9: _salvar(true)
+		KEY_TAB: _alvo_proximo()
 		KEY_F10: rede.hospedar()
 		KEY_F11: rede.entrar()
 		KEY_K: mundo.call("alternar_vitrine")
@@ -2332,6 +2497,8 @@ func _process(dt: float) -> void:
 	# a mira é sempre à frente do personagem (WASD move e gira; o mouse só ataca/coleta/zoom)
 	var fr := Vector2(sin(cam_rumo), cos(cam_rumo))
 	mira = Vector2(P["x"], P["y"]) + fr * T * 3.0
+	if alvo_sel != null and alvo_sel["morto"] == 0:
+		mira = Vector2(alvo_sel["x"], alvo_sel["y"])
 	var sobre_bolsa: bool = bolsa and bolsa_rect().has_point(get_viewport().get_mouse_position())
 	if arr_ativo and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		arr_ativo = false
@@ -2377,8 +2544,19 @@ func _process(dt: float) -> void:
 				P["x"] += v.x
 			if _livre(P["x"], P["y"] + v.y):
 				P["y"] += v.y
+	if alvo_sel != null:
+		var dsel := Vector2(float(alvo_sel["x"]) - float(P["x"]), float(alvo_sel["y"]) - float(P["y"]))
+		if alvo_sel["morto"] != 0 or dsel.length() > T * 24.0 or P["pv"] <= 0:
+			alvo_sel = null
+		elif dlg == "" and not parado and not digitando and colh == null and not P.get("def", false) and float(P["cdA"]) <= 0.0:
+			var cc: Dictionary = Data.CLASSES[P["cls"]]
+			if dsel.length() <= (float(cc["alc"]) + 0.4) * T:
+				_usar_q(alvo_sel)
 	if dlg == "" and P["pv"] > 0 and (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or float(P["atq_t"]) > 0.0):
-		P["rumo"] = lerp_angle(float(P["rumo"]), cam_rumo, minf(1.0, 18.0 * dt))
+		var ang_f := cam_rumo
+		if alvo_sel != null:
+			ang_f = atan2(float(alvo_sel["x"]) - float(P["x"]), float(alvo_sel["y"]) - float(P["y"]))
+		P["rumo"] = lerp_angle(float(P["rumo"]), ang_f, minf(1.0, 18.0 * dt))
 	if seguro() and P["pv"] < P["pvmax"]:
 		nota += dt
 		if nota > 0.5:
@@ -2502,6 +2680,9 @@ func _process(dt: float) -> void:
 	flash_dano.color.a = float(P["dano_t"]) * 0.9
 	alvo_atual = null
 	var melhor := 9999.0
+	if alvo_sel != null:
+		alvo_atual = alvo_sel
+		melhor = -1.0
 	for m in mons:
 		if m["morto"] != 0:
 			continue

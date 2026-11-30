@@ -72,7 +72,19 @@ const PAL := {
 }
 
 const XPN := [0, 100, 250, 500, 900, 1400, 2100, 3000, 4200, 5600, 99999]
-const ITENS := {"pocao": ["Poção de Cura", 25], "grande": ["Poção de Cura Maior", 70], "energia": ["Poção de Energia (espaços)", 40]}
+const ITENS := {"pocao": ["Poção de Cura", 25], "grande": ["Poção de Cura Maior", 70], "energia": ["Poção de Energia (espaços)", 40], "picareta_simples": ["Picareta Simples", 35], "machado_simples": ["Machado Simples", 30]}
+
+# Missões de tutorial da Guilda (em ordem). tipo: coleta (juntar item), ter (ter o item na bolsa), criar (fabricar item)
+const TUTORIAL := [
+	{"titulo": "Primeiros passos: Madeira", "tipo": "coleta", "alvo": "madeira", "qtd": 5, "xp": 40, "ouro": 10, "dar": {"osso": 2},
+		"fala": "Bem-vindo, viajante! Todo aventureiro começa colhendo recursos. Vá até uma árvore, chegue perto e aperte E: fique parado até terminar de cortar. Traga 5 Madeiras."},
+	{"titulo": "Ferramentas: Picareta", "tipo": "ter", "alvo": "picareta_simples", "qtd": 1, "xp": 50, "ouro": 0, "dar": {},
+		"fala": "Para minerar você precisa de uma picareta. Abra a bolsa (I), aba Criar, e fabrique uma Picareta Simples (3 madeiras + 2 ossos) na vila. Ou, se preferir, compre uma da mercadora Lia (aperte E perto dela)."},
+	{"titulo": "Mineração", "tipo": "coleta", "alvo": "ferro", "qtd": 3, "xp": 70, "ouro": 20, "dar": {"erva": 2},
+		"fala": "Agora, com a picareta na bolsa, procure um Veio de Minério pelo vale, chegue perto e aperte E. Traga 3 Barras de Ferro."},
+	{"titulo": "Alquimia básica", "tipo": "criar", "alvo": "pocao", "qtd": 1, "xp": 60, "ouro": 15, "dar": {"pocao": 1},
+		"fala": "Colha ervas nas moitas (E perto delas) e fabrique uma Poção de Cura: bolsa (I) > aba Criar, estando na vila."},
+]
 
 # casas: x, y, largura, altura, nome
 const CASAS := [

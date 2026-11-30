@@ -247,7 +247,7 @@ func _draw() -> void:
 		y += 18.0
 	if jogo.mis != null:
 		var m: Dictionary = jogo.mis
-		var tx: String = "%s — %s %d/%d" % [m["titulo"], Data.MON[m["alvo"]]["n"], m["n"], m["qtd"]]
+		var tx: String = jogo._mis_resumo()
 		draw_string_outline(f, Vector2(10, y + 6), "Missão", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color.BLACK)
 		draw_string(f, Vector2(10, y + 6), "Missão", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#c9a24a"))
 		draw_string_outline(f, Vector2(10, y + 22), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color.BLACK)

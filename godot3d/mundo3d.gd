@@ -1513,6 +1513,7 @@ func _process(dt: float) -> void:
 	_casas_atualizar(pp, dt)
 	_vitrine_atualizar()
 	_remotos_atualizar()
+	_alvo_anel()
 	_efeitos()
 
 # ---------- Lua ----------
@@ -1596,6 +1597,30 @@ func _lua_atualizar(noite: float) -> void:
 	var dir := Vector3(sin(LUA_AZ) * cos(LUA_EL), sin(LUA_EL), cos(LUA_AZ) * cos(LUA_EL))
 	lua_no.position = cam.position + dir * 112.0
 	lua_no.look_at(cam.position, Vector3.UP)
+
+var anel_alvo: MeshInstance3D = null
+
+# anel vermelho no chão sob o monstro selecionado
+func _alvo_anel() -> void:
+	if anel_alvo == null:
+		anel_alvo = MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.62
+		tm.outer_radius = 0.78
+		anel_alvo.mesh = tm
+		var mt := StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.albedo_color = Color(1.0, 0.2, 0.15)
+		mt.disable_fog = true
+		anel_alvo.material_override = mt
+		anel_alvo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(anel_alvo)
+	var al = jogo.alvo_sel
+	anel_alvo.visible = al != null and al["morto"] == 0
+	if anel_alvo.visible:
+		var pulso := 1.0 + sin(Time.get_ticks_msec() / 160.0) * 0.06
+		anel_alvo.position = Vector3(float(al["x"]) / float(T), 0.06, float(al["y"]) / float(T))
+		anel_alvo.scale = Vector3(pulso, 1.0, pulso)
 
 func _luzes(pp: Vector2) -> void:
 	var noite: float = jogo.noite_v
@@ -1828,7 +1853,7 @@ func _monstro_pose(reg: Dictionary, m: Dictionary, mp: Vector2, pp: Vector2, dt:
 	var rot_l: Label3D = barra.get_node("rot")
 	rot_l.text = "%s  %d/%d" % [M["n"], maxi(0, int(m["hp"])), int(M["hp"])]
 	var mis = jogo.mis
-	marca.visible = mis != null and mis["alvo"] == id
+	marca.visible = mis != null and str(mis.get("tipo", "cacada")) == "cacada" and bool(mis.get("aceita", true)) and mis["alvo"] == id
 	marca.position.y = 2.1 * g + sin(tk * 3.0) * 0.08
 	marca.rotation.y += dt * 2.0
 	var dv := pp - mp
@@ -1916,9 +1941,14 @@ func _npcs_atualizar() -> void:
 		no.position.y = sin(tk * 1.8 + pos.x) * 0.015
 		var ex2: Label3D = no.get_node("exc")
 		var mis = jogo.mis
-		ex2.visible = id == "guilda" and mis != null and int(mis["n"]) < int(mis["qtd"])
+		ex2.visible = id == "guilda" and mis != null
 		if ex2.visible:
-			ex2.text = "!" if int(mis["n"]) == 0 else "…"
+			if not bool(mis.get("aceita", true)):
+				ex2.text = "!"
+			elif int(mis["n"]) >= int(mis["qtd"]):
+				ex2.text = "?"
+			else:
+				ex2.text = "…"
 			ex2.position.y = 1.95 + sin(tk * 4.0) * 0.06
 
 func _casas_atualizar(pp: Vector2, dt: float) -> void:
