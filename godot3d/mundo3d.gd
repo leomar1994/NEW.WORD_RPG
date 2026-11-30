@@ -46,7 +46,7 @@ func _ready() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.05, 0.05, 0.1)
-	env.fog_density = 0.014
+	env.fog_density = 0.017
 	env.glow_enabled = QUALIDADE_ALTA
 	env.glow_intensity = 0.7
 	env.glow_hdr_threshold = 1.0
@@ -97,7 +97,7 @@ func _ready() -> void:
 	add_child(luz_fogo)
 	cam = Camera3D.new()
 	cam.fov = 38.0
-	cam.far = 140.0
+	cam.far = 92.0
 	add_child(cam)
 	cam.current = true
 	mat_vc = StandardMaterial3D.new()
@@ -288,6 +288,41 @@ func _overlay(no: Node3D, ativo: bool) -> void:
 		(m as MeshInstance3D).material_overlay = mat_flash if ativo else null
 
 # ------------------------------------------------------------ mapa (terreno, árvores, casas)
+const CH_MAPA := 20
+const VIS_MAPA := 88.0
+
+# Como _mm, mas separa as instâncias em blocos de 20x20 tiles: o que está fora da tela ou longe demais nem é desenhado.
+func _mm_chunks(mesh: Mesh, tfs: Array, cols: Array, sombra: bool, mat: Material = null) -> Node3D:
+	var raiz := Node3D.new()
+	var grupos := {}
+	for i in tfs.size():
+		var o: Vector3 = (tfs[i] as Transform3D).origin
+		var key := Vector2i(int(maxf(o.x, 0.0)) / CH_MAPA, int(maxf(o.z, 0.0)) / CH_MAPA)
+		if not grupos.has(key):
+			grupos[key] = []
+		(grupos[key] as Array).append(i)
+	for key in grupos:
+		var idx: Array = grupos[key]
+		var ctr := Vector3((key.x + 0.5) * CH_MAPA, 0.0, (key.y + 0.5) * CH_MAPA)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = mesh
+		mm.instance_count = idx.size()
+		for j in idx.size():
+			var tf: Transform3D = tfs[idx[j]]
+			tf.origin -= ctr
+			mm.set_instance_transform(j, tf)
+			mm.set_instance_color(j, cols[idx[j]])
+		var inst := MultiMeshInstance3D.new()
+		inst.multimesh = mm
+		inst.position = ctr
+		inst.material_override = mat if mat != null else mat_vc
+		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if sombra else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		inst.visibility_range_end = VIS_MAPA
+		raiz.add_child(inst)
+	return raiz
+
 func _mm(mesh: Mesh, tfs: Array, cols: Array, sombra: bool, mat: Material = null) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -420,19 +455,19 @@ func _montar_mapa() -> void:
 			cores.append(c)
 	var caixa := BoxMesh.new()
 	caixa.size = Vector3(1, 1, 1)
-	raiz_mapa.add_child(_mm(caixa, tf, cores, false, _mat_chao()))
+	raiz_mapa.add_child(_mm_chunks(caixa, tf, cores, false, _mat_chao()))
 	var tufo := CylinderMesh.new()
 	tufo.top_radius = 0.0
 	tufo.bottom_radius = 0.07
 	tufo.height = 0.3
 	tufo.radial_segments = 4
-	raiz_mapa.add_child(_mm(tufo, tufo_tf, tufo_cr, false))
+	raiz_mapa.add_child(_mm_chunks(tufo, tufo_tf, tufo_cr, false))
 	var pedra := SphereMesh.new()
 	pedra.radius = 0.5
 	pedra.height = 1.0
 	pedra.radial_segments = 6
 	pedra.rings = 3
-	raiz_mapa.add_child(_mm(pedra, pedras_tf, pedras_cr, true))
+	raiz_mapa.add_child(_mm_chunks(pedra, pedras_tf, pedras_cr, true))
 	# árvores: tronco + duas copas cônicas
 	var tronco := CylinderMesh.new()
 	tronco.top_radius = 0.08
@@ -464,8 +499,8 @@ func _montar_mapa() -> void:
 		cr_c.append(cc)
 		tf_c.append(Transform3D(Basis.from_scale(Vector3(s * 0.7, s * 0.7, s * 0.7)), base + Vector3(0, 1.65 * s, 0)))
 		cr_c.append(cc.lightened(0.08))
-	raiz_mapa.add_child(_mm(tronco, tf_t, cr_t, true))
-	raiz_mapa.add_child(_mm(cp, tf_c, cr_c, true))
+	raiz_mapa.add_child(_mm_chunks(tronco, tf_t, cr_t, true))
+	raiz_mapa.add_child(_mm_chunks(cp, tf_c, cr_c, true))
 	_montar_casas()
 
 func _peca_vila(nome: String) -> Node3D:
@@ -1684,9 +1719,9 @@ var pitch_v := 50.0
 func _camera(pp: Vector2) -> void:
 	var sh: float = jogo.shake
 	var alvo := Vector3(pp.x, 0.6, pp.y)
-	pitch_v = lerpf(pitch_v, float(jogo.inclina), 0.2)
+	pitch_v = lerpf(pitch_v, clampf(float(jogo.inclina), 12.0, float(jogo.INCL_MAX)), 0.2)
 	var pitch := deg_to_rad(pitch_v)
-	zoom_v = lerpf(zoom_v, float(jogo.zoom), 0.18)
+	zoom_v = lerpf(zoom_v, clampf(float(jogo.zoom), 6.0, float(jogo.ZOOM_MAX)), 0.18)
 	var dist := zoom_v
 	cam_yaw = lerp_angle(cam_yaw, float(jogo.cam_rumo), 0.25)
 	var off := Vector3(-sin(cam_yaw) * cos(pitch), sin(pitch), -cos(cam_yaw) * cos(pitch)) * dist

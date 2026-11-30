@@ -4,27 +4,44 @@ extends Control
 var jogo = null
 var grande := false
 
+var tex: ImageTexture = null
+var tex_chave := ""
+
 func _process(_dt: float) -> void:
 	queue_redraw()
 
-func _draw() -> void:
-	if jogo == null or jogo.tela != "jogo":
+# O mapa é desenhado uma vez numa textura (e refeito só quando muda), não tile por tile a cada quadro.
+func _textura() -> void:
+	var ch := "%s_%d" % [str(jogo.wseed), jogo.regs.size()]
+	if ch == tex_chave and tex != null:
 		return
-	if jogo.bolsa and not grande:
-		return
-	var ms := 4.2 if grande else 1.0
-	var tam := get_viewport_rect().size
-	var ox := (tam.x - Data.MW * ms) / 2.0 if grande else tam.x - Data.MW * ms - 8.0
-	var oy := (tam.y - Data.MH * ms) / 2.0 + 8.0 if grande else 8.0
-	if grande:
-		draw_rect(Rect2(Vector2.ZERO, tam), Color(0, 0, 0, 0.85))
+	tex_chave = ch
+	var img := Image.create(Data.MW, Data.MH, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
 	for y in Data.MH:
 		for x in Data.MW:
 			if not jogo.acessivel(x, y):
 				continue
 			var t: int = jogo.mapa[y][x]
 			var pal: Array = Data.PAL[jogo.bioma_em(x, y)]
-			draw_rect(Rect2(ox + x * ms, oy + y * ms, ceil(ms), ceil(ms)), Color(pal[1] if t == 1 else pal[t]))
+			img.set_pixel(x, y, Color(pal[1] if t == 1 else pal[t]))
+	tex = ImageTexture.create_from_image(img)
+
+func _draw() -> void:
+	if jogo == null or jogo.tela != "jogo":
+		return
+	if (jogo.bolsa or jogo.inv) and not grande:
+		return
+	_textura()
+	var tam := get_viewport_rect().size
+	var ms := (tam.y - 60.0) / float(Data.MH) if grande else 0.6
+	var ox := (tam.x - Data.MW * ms) / 2.0 if grande else tam.x - Data.MW * ms - 8.0
+	var oy := (tam.y - Data.MH * ms) / 2.0 + 8.0 if grande else 8.0
+	if grande:
+		draw_rect(Rect2(Vector2.ZERO, tam), Color(0, 0, 0, 0.85))
+	else:
+		draw_rect(Rect2(ox - 2, oy - 2, Data.MW * ms + 4, Data.MH * ms + 4), Color(0, 0, 0, 0.45))
+	draw_texture_rect(tex, Rect2(ox, oy, Data.MW * ms, Data.MH * ms), false)
 	var p: Dictionary = jogo.P
 	draw_rect(Rect2(ox + p["x"] / Data.T * ms - 2, oy + p["y"] / Data.T * ms - 2, 5, 5), Color.WHITE)
 	draw_rect(Rect2(ox + Data.VX * ms - 2, oy + Data.VY * ms - 2, 5, 5), Color("#f1c40f"))

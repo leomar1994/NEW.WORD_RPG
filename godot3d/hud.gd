@@ -151,7 +151,47 @@ func _icone(id: String, r: Rect2) -> void:
 			draw_arc(P.call(0.5, 0.32), w * 0.2 * esc, PI, TAU, 12, cor3.darkened(0.35), 3.0)
 			draw_rect(Rect2(rr.position + Vector2(rr.size.x * 0.2, rr.size.y * 0.5), Vector2(rr.size.x * 0.6, rr.size.y * 0.32)), cor3.lightened(0.15))
 		_:
-			draw_rect(Rect2(P.call(0.25, 0.25), Vector2(w * 0.5, h * 0.5)), Color("#6a6a6a"))
+			if Data.OBJ.has(id) and ["elmo", "luvas", "botas", "escudo", "amuleto", "anel"].has(String(Data.OBJ[id]["t"])):
+				_icone_equip(String(Data.OBJ[id]["t"]), r, Color(Data.RAR_COR[int(Data.OBJ[id].get("rar", 0))]))
+			else:
+				draw_rect(Rect2(P.call(0.25, 0.25), Vector2(w * 0.5, h * 0.5)), Color("#6a6a6a"))
+
+# Ícones desenhados dos itens de equipamento (por tipo; a cor acompanha a raridade)
+func _icone_equip(t: String, r: Rect2, cor: Color) -> void:
+	var p := r.position
+	var w := r.size.x
+	var h := r.size.y
+	var P := func(x: float, y: float) -> Vector2: return Vector2(p.x + w * x, p.y + h * y)
+	var metal := Color("#9aa4ae").lerp(cor, 0.35)
+	var esc := metal.darkened(0.4)
+	match t:
+		"elmo":
+			draw_arc(P.call(0.5, 0.55), w * 0.3, PI, TAU, 14, esc, 3.0)
+			_poli([P.call(0.2, 0.55), P.call(0.2, 0.42), P.call(0.32, 0.22), P.call(0.5, 0.15), P.call(0.68, 0.22), P.call(0.8, 0.42), P.call(0.8, 0.55)], metal)
+			draw_rect(Rect2(P.call(0.2, 0.55), Vector2(w * 0.6, h * 0.12)), esc)
+			draw_rect(Rect2(P.call(0.42, 0.55), Vector2(w * 0.16, h * 0.3)), esc)
+			draw_line(P.call(0.5, 0.15), P.call(0.5, 0.04), cor, 3.0)
+		"luvas":
+			_poli([P.call(0.28, 0.9), P.call(0.24, 0.5), P.call(0.3, 0.2), P.call(0.42, 0.28), P.call(0.5, 0.12), P.call(0.6, 0.28), P.call(0.72, 0.3), P.call(0.74, 0.55), P.call(0.7, 0.9)], metal)
+			draw_rect(Rect2(P.call(0.26, 0.74), Vector2(w * 0.46, h * 0.14)), esc)
+		"botas":
+			_poli([P.call(0.3, 0.12), P.call(0.58, 0.12), P.call(0.6, 0.58), P.call(0.88, 0.72), P.call(0.9, 0.88), P.call(0.26, 0.88)], metal.darkened(0.15))
+			draw_rect(Rect2(P.call(0.3, 0.12), Vector2(w * 0.28, h * 0.1)), cor)
+			draw_line(P.call(0.26, 0.88), P.call(0.9, 0.88), esc, 3.0)
+		"escudo":
+			_poli([P.call(0.18, 0.15), P.call(0.82, 0.15), P.call(0.82, 0.5), P.call(0.5, 0.92), P.call(0.18, 0.5)], metal)
+			draw_line(P.call(0.5, 0.15), P.call(0.5, 0.9), esc, 2.0)
+			draw_line(P.call(0.18, 0.4), P.call(0.82, 0.4), esc, 2.0)
+			draw_circle(P.call(0.5, 0.4), w * 0.09, cor)
+		"amuleto":
+			draw_arc(P.call(0.5, 0.3), w * 0.28, 0.2, PI - 0.2, 12, Color("#c9a24a"), 2.0)
+			draw_line(P.call(0.28, 0.4), P.call(0.45, 0.62), Color("#c9a24a"), 2.0)
+			draw_line(P.call(0.72, 0.4), P.call(0.55, 0.62), Color("#c9a24a"), 2.0)
+			draw_circle(P.call(0.5, 0.7), w * 0.16, Color("#3a2a1a"))
+			draw_circle(P.call(0.5, 0.7), w * 0.12, cor)
+		"anel":
+			draw_arc(P.call(0.5, 0.58), w * 0.24, 0.0, TAU, 18, Color("#c9a24a"), 4.0)
+			draw_circle(P.call(0.5, 0.3), w * 0.1, cor)
 
 func _draw() -> void:
 	if jogo == null or jogo.tela != "jogo":
@@ -264,6 +304,12 @@ func _draw() -> void:
 		draw_string(f, Vector2(cx - 110, 36), "%s  (CA %d)" % [M["n"], M["ca"]], HORIZONTAL_ALIGNMENT_CENTER, 220, 14, Color("#e8d9a8"))
 	if jogo.bolsa:
 		_bolsa()
+	if jogo.inv:
+		_inventario()
+	if jogo.bau_aberto:
+		_bau_janela()
+	if jogo.inv or jogo.bau_aberto:
+		_dica_item()
 
 func _bolsa() -> void:
 	var P: Dictionary = jogo.P
@@ -272,7 +318,7 @@ func _bolsa() -> void:
 	var mouse := get_viewport().get_mouse_position()
 	draw_rect(r, Color(0.06, 0.045, 0.03, 0.96))
 	draw_rect(r, Color("#b8923a"), false, 2.5)
-	draw_string(f, Vector2(r.position.x, r.position.y + 24), "Bolsa e Equipamento", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color("#f1e6c0"))
+	draw_string(f, Vector2(r.position.x, r.position.y + 24), "Personagem", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color("#f1e6c0"))
 	var cg: float = jogo.carga()
 	var cp: float = jogo.capacidade()
 	var sobre: bool = cg > cp
@@ -282,9 +328,9 @@ func _bolsa() -> void:
 	draw_rect(Rect2(r.position.x + 12, r.position.y + 49, (r.size.x - 24) * clampf(cg / maxf(cp, 1.0), 0.0, 1.0), 6), Color("#c0392b") if sobre else Color("#b8923a"))
 	for i in jogo.ABAS.size():
 		var ar: Rect2 = jogo.aba_rect(i)
-		draw_rect(ar, Color("#3a2c16") if jogo.aba == i else Color("#17120c"))
-		draw_rect(ar, Color("#b8923a") if jogo.aba == i else Color("#6a5226"), false, 1.5)
-		draw_string(f, Vector2(ar.position.x, ar.position.y + 18), jogo.ABAS[i], HORIZONTAL_ALIGNMENT_CENTER, ar.size.x, 13, Color("#f1e6c0") if jogo.aba == i else Color("#9a8a68"))
+		draw_rect(ar, Color("#3a2c16") if jogo.aba == jogo.ABA_COD[i] else Color("#17120c"))
+		draw_rect(ar, Color("#b8923a") if jogo.aba == jogo.ABA_COD[i] else Color("#6a5226"), false, 1.5)
+		draw_string(f, Vector2(ar.position.x, ar.position.y + 18), jogo.ABAS[i], HORIZONTAL_ALIGNMENT_CENTER, ar.size.x, 13, Color("#f1e6c0") if jogo.aba == jogo.ABA_COD[i] else Color("#9a8a68"))
 	var dica := ""
 	if jogo.aba == 0:
 		dica = "Clique: usar/equipar · sobre um consumível, 1–9/0 põe no atalho · I fecha"
@@ -325,3 +371,124 @@ func _bolsa() -> void:
 		if ls.size() > vis:
 			draw_string(f, Vector2(r.position.x, r.end.y - 28), "roda do mouse rola a lista (%d/%d)" % [jogo.bscroll + 1, ls.size()], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color("#7a6a4a"))
 	draw_string(f, Vector2(r.position.x, r.end.y - 12), dica, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color("#8a7a58"))
+
+
+const _COR_BORDA := Color("#b8923a")
+
+func _slot_caixa(r: Rect2, k: String, mouse: Vector2, qtd: int = 0, vazio_txt: String = "") -> void:
+	var f := ThemeDB.fallback_font
+	var cor_r := Color("#6a5226")
+	if k != "" and Data.OBJ[k].has("rar"):
+		cor_r = Color(Data.RAR_COR[int(Data.OBJ[k]["rar"])]) if int(Data.OBJ[k]["rar"]) > 0 else Color("#8a7a58")
+	draw_rect(r, Color("#2a2114") if r.has_point(mouse) else Color("#14100a"))
+	draw_rect(r, cor_r, false, 1.5)
+	if k != "":
+		_icone(k, Rect2(r.position + Vector2(5, 5), r.size - Vector2(10, 10)))
+		if qtd > 1:
+			draw_string_outline(f, Vector2(r.position.x, r.end.y - 3), "×%d" % qtd, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 3, 12, 3, Color.BLACK)
+			draw_string(f, Vector2(r.position.x, r.end.y - 3), "×%d" % qtd, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 3, 12, Color("#f1e6c0"))
+	elif vazio_txt != "":
+		draw_string(f, Vector2(r.position.x, r.position.y + r.size.y * 0.5 + 4), vazio_txt, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color("#5a4a32"))
+
+func _inventario() -> void:
+	var P: Dictionary = jogo.P
+	var f := ThemeDB.fallback_font
+	var r: Rect2 = jogo.inv_rect()
+	var mouse := get_viewport().get_mouse_position()
+	draw_rect(r, Color(0.06, 0.045, 0.03, 0.96))
+	draw_rect(r, _COR_BORDA, false, 2.5)
+	draw_string(f, Vector2(r.position.x, r.position.y + 24), "Inventário", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color("#f1e6c0"))
+	draw_string(f, Vector2(r.position.x + 12, r.position.y + 24), "%s nv %d" % [P["cls"], P["nivel"]], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#9a8a68"))
+	draw_string(f, Vector2(r.position.x, r.position.y + 24), "Ouro %d" % P["ouro"], HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 12, 12, Color("#f1c40f"))
+	# silhueta atrás do boneco
+	var cx := r.position.x + r.size.x * 0.5
+	var sy := r.position.y + 56.0
+	draw_circle(Vector2(cx, sy + 18), 16, Color(0.14, 0.11, 0.08))
+	draw_rect(Rect2(cx - 22, sy + 36, 44, 70), Color(0.14, 0.11, 0.08))
+	draw_rect(Rect2(cx - 16, sy + 106, 14, 60), Color(0.14, 0.11, 0.08))
+	draw_rect(Rect2(cx + 2, sy + 106, 14, 60), Color(0.14, 0.11, 0.08))
+	for sl in jogo.SLOTS_EQ:
+		var sr: Rect2 = jogo.inv_slot_rect(sl)
+		_slot_caixa(sr, String(P["eq"][sl]), mouse, 0, String(jogo.SLOT_NOME[sl]))
+	# estatísticas
+	var yst := r.position.y + 52.0 + 62.0 * 3.0 + 4.0
+	var st := "CA %d   Dano +%d   Vel +%d%%" % [jogo._ca(), jogo._bonus_dano(), int(jogo._bonus_vel() * 100.0)]
+	draw_string(f, Vector2(r.position.x, yst + 12), st, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, Color("#cdbb8a"))
+	var cg: float = jogo.carga()
+	var cp: float = jogo.capacidade()
+	var sobre: bool = cg > cp
+	draw_string(f, Vector2(r.position.x + 12, yst + 28), "Carga %.1f / %.1f kg%s" % [cg, cp, "  (sobrecarregado)" if sobre else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#ff7a6a") if sobre else Color("#cdbb8a"))
+	draw_rect(Rect2(r.position.x + 12, yst + 31, r.size.x - 24, 4), Color("#1a1410"))
+	draw_rect(Rect2(r.position.x + 12, yst + 31, (r.size.x - 24) * clampf(cg / maxf(cp, 1.0), 0.0, 1.0), 4), Color("#c0392b") if sobre else _COR_BORDA)
+	# grade de itens
+	var its: Array = jogo.inv_itens()
+	var vis: int = jogo.inv_linhas_vis()
+	var npag: int = jogo.inv_paginas()
+	jogo.inv_rol = clampi(jogo.inv_rol, 0, maxi(npag - 1, 0))
+	for pi in 4:
+		var pr: Rect2 = jogo.inv_pag_rect(pi)
+		var ativo: bool = pi == jogo.inv_rol
+		draw_rect(pr, Color("#3a2c16") if ativo else Color("#17120c"))
+		draw_rect(pr, _COR_BORDA if ativo else Color("#6a5226"), false, 1.5)
+		draw_string(f, Vector2(pr.position.x, pr.position.y + 15), ["I", "II", "III", "IV"][pi], HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 12, Color("#f1e6c0") if ativo else Color("#9a8a68"))
+	for i in vis * jogo.INV_COLS:
+		var idx: int = jogo.inv_rol * vis * jogo.INV_COLS + i
+		var cr: Rect2 = jogo.inv_celula(i)
+		if idx < its.size():
+			_slot_caixa(cr, String(its[idx]), mouse, int(P["inv"][its[idx]]))
+		else:
+			draw_rect(cr, Color("#100c08"))
+			draw_rect(cr, Color("#2a2114"), false, 1.0)
+	var dica := "Clique: usar/equipar · clique no equipado: tirar · 1–9 sobre poção: atalho"
+	if jogo.bau_aberto:
+		dica = "Baú aberto: clique num item para guardar (Shift = tudo)"
+	draw_string(f, Vector2(r.position.x, r.end.y - 10), dica, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color("#8a7a58"))
+	draw_string(f, Vector2(r.position.x, r.end.y - 24), "página %d · roda do mouse troca de página" % (jogo.inv_rol + 1), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color("#7a6a4a"))
+
+func _bau_janela() -> void:
+	var f := ThemeDB.fallback_font
+	var r: Rect2 = jogo.bau_rect()
+	var mouse := get_viewport().get_mouse_position()
+	draw_rect(r, Color(0.06, 0.045, 0.03, 0.96))
+	draw_rect(r, _COR_BORDA, false, 2.5)
+	draw_string(f, Vector2(r.position.x, r.position.y + 24), "Baú da Vila", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color("#f1e6c0"))
+	draw_string(f, Vector2(r.position.x, r.position.y + 44), "Guarde aqui o que não precisa carregar", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 11, Color("#9a8a68"))
+	var its: Array = jogo.bau_itens()
+	var vis: int = jogo.bau_linhas_vis()
+	var total_lin := int(ceil(its.size() / float(jogo.INV_COLS)))
+	jogo.bau_rol = clampi(jogo.bau_rol, 0, maxi(0, total_lin - vis))
+	for i in vis * jogo.INV_COLS:
+		var idx: int = jogo.bau_rol * jogo.INV_COLS + i
+		var cr: Rect2 = jogo.bau_celula(i)
+		if idx < its.size():
+			_slot_caixa(cr, String(its[idx]), mouse, int(jogo.bau.get(its[idx], 0)))
+		else:
+			draw_rect(cr, Color("#100c08"))
+			draw_rect(cr, Color("#2a2114"), false, 1.0)
+	draw_string(f, Vector2(r.position.x, r.end.y - 10), "Clique: pegar (Shift = tudo)", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color("#8a7a58"))
+
+func _dica_item() -> void:
+	var f := ThemeDB.fallback_font
+	var mouse := get_viewport().get_mouse_position()
+	var hv: Dictionary = jogo.inv_em(mouse)
+	if hv.is_empty() or String(hv.get("k", "")) == "":
+		return
+	var k: String = hv["k"]
+	var o: Dictionary = Data.OBJ[k]
+	var linhas: Array = [String(o["n"]), jogo._desc(k)]
+	if hv.has("slot"):
+		linhas.append("Clique para guardar na bolsa")
+	var larg := 330.0
+	var alt := 20.0 + 17.0 * (linhas.size() - 1) + 8.0
+	var pos := mouse + Vector2(-larg - 10, 14)
+	var tam := get_viewport_rect().size
+	pos.x = clampf(pos.x, 4.0, tam.x - larg - 4.0)
+	pos.y = clampf(pos.y, 4.0, tam.y - alt - 4.0)
+	draw_rect(Rect2(pos, Vector2(larg, alt + 16.0)), Color(0.04, 0.03, 0.02, 0.97))
+	draw_rect(Rect2(pos, Vector2(larg, alt + 16.0)), _COR_BORDA, false, 1.5)
+	var cn := Color("#f1e6c0")
+	if o.has("rar") and int(o["rar"]) > 0:
+		cn = Color(Data.RAR_COR[int(o["rar"])])
+	draw_string(f, pos + Vector2(8, 18), String(linhas[0]), HORIZONTAL_ALIGNMENT_LEFT, larg - 16, 15, cn)
+	for i in range(1, linhas.size()):
+		draw_string(f, pos + Vector2(8, 18 + 17 * i + 2), String(linhas[i]), HORIZONTAL_ALIGNMENT_LEFT, larg - 16, 11, Color("#c9b98a") if i == 1 else Color("#8a7a58"))

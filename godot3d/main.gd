@@ -1,6 +1,6 @@
 extends Node2D
 # Reinos de Pixel (Godot) - etapa 1: mundo, combate D&D, missões da Guilda e mundo em expansão.
-# Controles: WASD (ou setas) mover; o mouse aponta a direção; botão esquerdo (segure) ataca/lança magia na direção do mouse; botão direito (ou Shift) defende com o escudo; I ou B abre a bolsa (equipar, criar, baú); E perto do baú da vila abre o baú; roda do mouse (ou + e -) afasta/aproxima a câmera;
+# Controles: WASD (ou setas) mover; o mouse aponta a direção; botão esquerdo (segure) ataca/lança magia na direção do mouse; botão direito (ou Shift) defende com o escudo; I abre o inventário (equipamentos e itens); B abre criar/skills/ficha; E perto do baú da vila abre o baú; roda do mouse (ou + e -) afasta/aproxima a câmera;
 # 1..9 e 0 = barra de habilidades/itens (também usam a mira); E ou clique no NPC para falar; M mapa.
 
 const T := Data.T
@@ -56,8 +56,17 @@ var aj := {"ra": -0.9, "rf": -1.5, "rz": 0.0, "ry": 1.5}
 var mouse_livre := false         # Esc solta o mouse da janela (para alcançar o editor ou outros programas)
 var bolsa := false              # inventário aberto
 var zoom := 13.0                # distância da câmera (roda do mouse, + e -)
-var ABAS := ["Bolsa", "Equip.", "Criar", "Baú", "Skills", "Ficha"]
-var aba := 0
+var ABAS := ["Criar", "Skills", "Ficha"]      # janela B (personagem)
+const ABA_COD := [2, 4, 5]
+var aba := 2
+var inv := false                 # janela do inventário (I): equipamento + itens
+var bau_aberto := false          # janela do baú (separada do inventário)
+var inv_rol := 0                 # rolagem da grade de itens
+var bau_rol := 0
+const SLOTS_EQ := ["capacete", "amuleto", "anel", "arma", "corpo", "escudo", "luvas", "botas", "mochila"]
+const SLOT_NOME := {"capacete": "Elmo", "amuleto": "Amuleto", "anel": "Anel", "arma": "Arma", "corpo": "Armadura", "escudo": "Escudo", "luvas": "Luvas", "botas": "Botas", "mochila": "Mochila"}
+const ZOOM_MAX := 17.0
+const INCL_MAX := 58.0
 var bscroll := 0
 var bau := {}
 var bau_pos := Vector2((VX + 2.2) * T, (VY + 1.6) * T)
@@ -392,7 +401,7 @@ func _novo_jogo(cls: String, opt := {}) -> void:
 	var pv: int = int(c["pv"]) + Data.modv(int(a["con"]))
 	P = {"cls": cls, "nivel": 1, "xp": 0, "ouro": 20, "x": VX * T + 16.0, "y": (VY + 1) * T * 1.0, "a": a, "pts": 0,
 		"pvmax": pv, "pv": pv, "cdA": 0.0, "cdF": 0.0, "slots": 2, "face": 1,
-		"inv": _inv_inicial(), "eq": {"arma": "", "corpo": "", "mochila": ""}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0, "def": false, "rumo": PI, "vel": 0.0, "cds": {}, "gri": [], "regen": 0.0, "sangria": 0.0, "surto": 0.0, "escudo": 0.0, "esq": 0.0, "bencao": 0.0, "veneno": 0, "furt_prox": false}
+		"inv": _inv_inicial(), "eq": {"arma": "", "corpo": "", "mochila": "", "capacete": "", "luvas": "", "botas": "", "escudo": "", "amuleto": "", "anel": ""}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0, "def": false, "rumo": PI, "vel": 0.0, "cds": {}, "gri": [], "regen": 0.0, "sangria": 0.0, "surto": 0.0, "escudo": 0.0, "esq": 0.0, "bencao": 0.0, "veneno": 0, "furt_prox": false}
 	P["nome"] = conta.nome if online else ""
 	cam_rumo = float(P["rumo"])
 	var arma_ini := {"Guerreiro": "espada_ferro", "Mago": "cajado_runico", "Ladino": "adaga_aco", "Clérigo": "maca_ferro", "Bruxo": "cajado_runico", "Feiticeiro": "cajado_runico"}
@@ -403,7 +412,7 @@ func _novo_jogo(cls: String, opt := {}) -> void:
 	aliados = []
 	P["slots"] = _slots_max()
 	bau = {}
-	aba = 0
+	aba = 2
 	bscroll = 0
 	wseed = randi()
 	regs = []
@@ -421,7 +430,7 @@ func _novo_jogo(cls: String, opt := {}) -> void:
 	print("[tempo] novo jogo (gerar mapa e monstros): ", Time.get_ticks_msec() - tn, " ms")
 	_log("Bem-vindo! Fale com a Capitã Vera na Guilda (porta de baixo da vila): ela ensina o básico com as primeiras missões. Chegue perto dela e aperte E.", "#f1c40f")
 	_salvar()
-	_log("Controles: W anda, S recua, A/D andam de lado. Segure o botão direito do mouse e arraste para girar a câmera livremente; o boneco vira para onde anda. Mouse: clique em um monstro para selecioná-lo e atacar automaticamente (clique nele de novo para soltar), roda dá zoom. Dica: aperte E perto de árvores, minérios e ervas para coletar. Crie um Kit de Acampamento (bolsa > Criar) para descansar em terras distantes.", "#c9a24a")
+	_log("Controles: W anda, S recua, A/D andam de lado. Segure o botão direito do mouse e arraste para girar a câmera livremente; o boneco vira para onde anda. Mouse: clique em um monstro para selecioná-lo e atacar automaticamente (clique nele de novo para soltar), roda dá zoom. Dica: aperte E perto de árvores, minérios e ervas para coletar. Crie um Kit de Acampamento (tecla B > Criar) para descansar em terras distantes.", "#c9a24a")
 
 # ===================== SALVAR / CARREGAR =====================
 var arq_save := "user://reinos_save.dat"
@@ -442,7 +451,7 @@ func _info_save() -> Array:
 func _salvar(aviso := false) -> void:
 	if tela != "jogo" or P.is_empty():
 		return
-	var d := {"v": 1, "wseed": wseed, "regs": regs, "feitas": feitas, "mis": mis, "tut": tut, "bau": bau, "P": P.duplicate(true)}
+	var d := {"v": 1, "mapa_v": Data.MAPA_V, "wseed": wseed, "regs": regs, "feitas": feitas, "mis": mis, "tut": tut, "bau": bau, "P": P.duplicate(true)}
 	var f := FileAccess.open(arq_save, FileAccess.WRITE)
 	if f == null:
 		return
@@ -483,6 +492,13 @@ func _carregar() -> void:
 	P["vel"] = 0.0
 	if not P.has("pts"):
 		P["pts"] = 0
+	for sq in ["capacete", "luvas", "botas", "escudo", "amuleto", "anel"]:
+		if not P["eq"].has(sq):
+			P["eq"][sq] = ""
+	if int(d.get("mapa_v", 1)) != Data.MAPA_V:
+		# o mapa ficou maior: leva o personagem de volta à vila
+		P["x"] = VX * T + 16.0
+		P["y"] = (VY + 1) * T * 1.0
 	for ek in Data.CLASSE_EXTRA[P["cls"]]:
 		if not P["a"].has(ek):
 			P["a"][ek] = Data.CLASSE_EXTRA[P["cls"]][ek]
@@ -500,7 +516,7 @@ func _carregar() -> void:
 	P["furt_prox"] = false
 	if int(P["pv"]) <= 0:
 		P["pv"] = int(P["pvmax"])
-	aba = 0
+	aba = 2
 	bscroll = 0
 	_gerar_mapa()
 	_povoar_inicial()
@@ -593,15 +609,27 @@ func solido(tx: int, ty: int) -> bool:
 	var t: int = mapa[ty][tx]
 	return t == 1 or t == 2 or t == 6 or not acessivel(tx, ty)
 
-func _ponto_livre(cx: float, cy: float, r: float, dmin := 27.0):
-	for i in 400:
+func _ponto_livre(cx: float, cy: float, r: float, dmin := 27.0, sep := 0.0):
+	for i in 500:
 		var a := randf() * TAU
 		var d := sqrt(randf()) * r
 		var x := int(round(cx + cos(a) * d))
 		var y := int(round(cy + sin(a) * d))
 		if x > 1 and y > 1 and x < MW - 2 and y < MH - 2 and not solido(x, y) and mapa[y][x] != 4 and Vector2(x - VX, y - VY).length() > dmin:
+			if sep > 0.0 and not _longe_de_monstros(Vector2(x, y), sep):
+				continue
 			return Vector2(x, y)
 	return null
+
+# true se nenhum monstro está a menos de "sep" tiles do ponto
+func _longe_de_monstros(p: Vector2, sep: float) -> bool:
+	var lim := sep * sep
+	for m in mons:
+		var dx := float(m["hx"]) / float(T) - p.x
+		var dy := float(m["hy"]) / float(T) - p.y
+		if dx * dx + dy * dy < lim:
+			return false
+	return true
 
 func _novo_mon(id: String, p: Vector2, da_missao := false) -> Dictionary:
 	var m: Dictionary = Data.MON[id]
@@ -612,9 +640,9 @@ func _povoar_inicial() -> void:
 	mons = []
 	var n := 0
 	var t := 0
-	while n < 80 and t < 8000:
+	while n < 56 and t < 8000:
 		t += 1
-		var p = _ponto_livre(VX, VY, Data.R_INI - 2)
+		var p = _ponto_livre(VX, VY, Data.R_INI - 2, 27.0, Data.SEP_MON)
 		if p == null:
 			continue
 		var dist: float = (p as Vector2).distance_to(Vector2(VX, VY))
@@ -639,19 +667,19 @@ func _povoar_recursos(cx: float, cy: float, r: float, bioma: String, n: int, dmi
 func _povoar_recursos_inicial() -> void:
 	nos = []
 	colh = null
-	_povoar_recursos(VX, VY, Data.R_INI - 2, "vale", 70, 22.0)
+	_povoar_recursos(VX, VY, Data.R_INI - 2, "vale", 120, 22.0)
 	for r in regs:
 		_povoar_recursos_reg(r)
 
 func _povoar_recursos_reg(reg: Dictionary) -> void:
 	var c: Vector2 = Vector2(VX, VY) + Data.SLOTS[int(reg["k"])]
-	_povoar_recursos(c.x, c.y, Data.R_REG - 3, String(reg["bioma"]), 26, 0.0)
+	_povoar_recursos(c.x, c.y, Data.R_REG - 3, String(reg["bioma"]), 40, 0.0)
 
 func _povoar_regiao(reg: Dictionary) -> void:
 	var c: Vector2 = Vector2(VX, VY) + Data.SLOTS[int(reg["k"])]
 	var pool: Array = Data.POOL[reg["bioma"]]
-	for i in 18:
-		var p = _ponto_livre(c.x, c.y, Data.R_REG - 3)
+	for i in 12:
+		var p = _ponto_livre(c.x, c.y, Data.R_REG - 3, 27.0, Data.SEP_MON)
 		if p != null:
 			mons.append(_novo_mon(pool.pick_random(), p))
 
@@ -811,7 +839,7 @@ func _subir_nivel() -> void:
 		P["pv"] = P["pvmax"]
 		P["slots"] = _slots_max()
 		P["pts"] = int(P.get("pts", 0)) + 1
-		_log("⭐ Nível %d! PV máx +%d · +1 ponto de atributo (bolsa I > Ficha)" % [P["nivel"], g], "#f1c40f")
+		_log("⭐ Nível %d! PV máx +%d · +1 ponto de atributo (tecla B > Ficha)" % [P["nivel"], g], "#f1c40f")
 		narr.narrar("nivel", "O herói (%s) alcançou o nível %d." % [P["cls"], P["nivel"]])
 		_flutuar(Vector2(P["x"], P["y"] - 30), "NÍVEL %d" % P["nivel"], "#f1c40f")
 		_hab_auto(true)
@@ -989,7 +1017,7 @@ func _drop_equip(M: Dictionary) -> void:
 		elif t == "arma":
 			if (String(o.get("tipo", "")) == "cajado") == _conj() or randf() < 0.2:
 				pool.append(k)
-		elif t == "armadura":
+		elif t == "armadura" or t in ["elmo", "luvas", "botas", "escudo", "amuleto", "anel"]:
 			pool.append(k)
 	if pool.is_empty():
 		return
@@ -1096,6 +1124,12 @@ func _usar_f() -> void:
 func _usar_slot(i: int) -> void:
 	if parado or P["pv"] <= 0:
 		return
+	if inv:
+		var hv := inv_em(get_viewport().get_mouse_position())
+		if hv.has("k") and not hv.has("slot") and not bool(hv.get("bau", true)) and Data.OBJ[hv["k"]]["t"] == "consumo":
+			P["barra"][i] = hv["k"]
+			_log("Colocou %s no atalho %d." % [_nome_slot(hv["k"]), (i + 1) % 10], "#f1c40f")
+		return
 	if bolsa:
 		var it := _bolsa_item_em(get_viewport().get_mouse_position())
 		if it != "":
@@ -1151,13 +1185,22 @@ func _dar(k: String, q := 1) -> bool:
 	_mis_evento("item", k, q)
 	return true
 
+func _eq_soma(campo: String) -> float:
+	var t := 0.0
+	for sl in P["eq"]:
+		var k: String = P["eq"][sl]
+		if k != "" and Data.OBJ.has(k):
+			t += float(Data.OBJ[k].get(campo, 0))
+	return t
+
 func _bonus_dano() -> int:
-	var a: String = P["eq"]["arma"]
-	return int(Data.OBJ[a]["dano"]) if a != "" else 0
+	return int(_eq_soma("dano"))
 
 func _bonus_ca() -> int:
-	var a: String = P["eq"]["corpo"]
-	return int(Data.OBJ[a]["ca"]) if a != "" else 0
+	return int(_eq_soma("ca"))
+
+func _bonus_vel() -> float:
+	return _eq_soma("vel")
 
 func _slot_de(k: String) -> String:
 	var t: String = Data.OBJ[k]["t"]
@@ -1167,7 +1210,7 @@ func _slot_de(k: String) -> String:
 		return "corpo"
 	if t == "mochila":
 		return "mochila"
-	return ""
+	return {"elmo": "capacete", "luvas": "luvas", "botas": "botas", "escudo": "escudo", "amuleto": "amuleto", "anel": "anel"}.get(t, "")
 
 func _equipar(k: String) -> void:
 	var s := _slot_de(k)
@@ -1183,7 +1226,10 @@ func _equipar(k: String) -> void:
 			return
 	P["inv"][k] -= 1
 	var antigo: String = P["eq"][s]
+	if antigo != "":
+		_pv_eq(antigo, -1)
 	P["eq"][s] = k
+	_pv_eq(k, 1)
 	if antigo != "":
 		P["inv"][antigo] += 1
 	_log("Equipou %s." % Data.OBJ[k]["n"], "#f1c40f")
@@ -1195,11 +1241,22 @@ func _equipar(k: String) -> void:
 					_log("Skill do equipamento no atalho %d." % ((bi + 1) % 10), "#ffd166")
 					break
 
+# bônus de PV de equipamento entra/sai do PV máximo
+func _pv_eq(k: String, sinal: int) -> void:
+	var b := int(Data.OBJ[k].get("pv", 0))
+	if b == 0:
+		return
+	P["pvmax"] = maxi(1, int(P["pvmax"]) + b * sinal)
+	if sinal > 0:
+		P["pv"] = int(P["pv"]) + b
+	P["pv"] = clampi(int(P["pv"]), 1, int(P["pvmax"]))
+
 func _desequipar(s: String) -> void:
 	var k: String = P["eq"][s]
 	if k == "":
 		return
 	P["eq"][s] = ""
+	_pv_eq(k, -1)
 	P["inv"][k] += 1
 	_log("Guardou %s na bolsa." % Data.OBJ[k]["n"], "#dddddd")
 
@@ -1280,6 +1337,17 @@ func _desc(k: String) -> String:
 		return "%s+%d dano%s · %s · %.1f kg" % [rr, int(o["dano"]), ex, "cajado" if o.get("tipo", "") == "cajado" else "arma", float(o["p"])]
 	if t == "armadura":
 		return "%s+%d CA%s · %.1f kg" % [rr, int(o["ca"]), (" · skill: %s" % Data.HAB[o["skill"]]["n"]) if o.has("skill") else "", float(o["p"])]
+	if t in ["elmo", "luvas", "botas", "escudo", "amuleto", "anel"]:
+		var ex2 := ""
+		if o.has("ca"):
+			ex2 += " +%d CA" % int(o["ca"])
+		if o.has("dano"):
+			ex2 += " +%d dano" % int(o["dano"])
+		if o.has("pv"):
+			ex2 += " +%d PV" % int(o["pv"])
+		if o.has("vel"):
+			ex2 += " +%d%% velocidade" % int(float(o["vel"]) * 100.0)
+		return "%s%s · %.1f kg" % [rr, ex2.strip_edges(), float(o["p"])]
 	if t == "grimorio":
 		return "%sMago: aprende %s (nv %d) · clique para ler" % [rr, Data.HAB[o["magia"]]["n"], int(Data.HAB[o["magia"]]["nv"])]
 	if t == "ferramenta":
@@ -1287,6 +1355,139 @@ func _desc(k: String) -> String:
 	if t == "mochila":
 		return "+%d capacidade, -%d%% peso · %.1f kg" % [int(o["cap"]), int(float(o["red"]) * 100.0), float(o["p"])]
 	return "Material · %.1f kg" % float(o["p"])
+
+# ================= Inventário (I): equipamento + itens; baú em janela separada =================
+const CEL := 46.0
+const CEL_G := 4.0
+const INV_COLS := 6
+
+func inv_rect() -> Rect2:
+	var tam := get_viewport().get_visible_rect().size
+	var h := minf(640.0, tam.y - 110.0)
+	return Rect2(tam.x - 392.0, 50.0, 372.0, maxf(420.0, h))
+
+func bau_rect() -> Rect2:
+	var r := inv_rect()
+	return Rect2(r.position.x - 340.0, r.position.y, 330.0, minf(r.size.y, 420.0))
+
+# posição (centro relativo) dos espaços do boneco, em células de 58 px
+func inv_slot_rect(slot: String) -> Rect2:
+	var r := inv_rect()
+	var cx := r.position.x + r.size.x * 0.5
+	var y0 := r.position.y + 52.0
+	var pos := {
+		"capacete": Vector2(0, 0), "amuleto": Vector2(-1.15, 0.0), "anel": Vector2(1.15, 0.0),
+		"arma": Vector2(-1.15, 1.15), "corpo": Vector2(0, 1.15), "escudo": Vector2(1.15, 1.15),
+		"luvas": Vector2(-1.15, 2.3), "botas": Vector2(0, 2.3), "mochila": Vector2(1.15, 2.3)}
+	var p: Vector2 = pos[slot]
+	var w := 54.0
+	var h := 54.0
+	return Rect2(cx + p.x * 62.0 - w * 0.5, y0 + p.y * 62.0, w, h)
+
+func inv_itens() -> Array:
+	var out: Array = []
+	for k in Data.OBJ:
+		if int(P["inv"][k]) > 0:
+			out.append(k)
+	return out
+
+func bau_itens() -> Array:
+	var out: Array = []
+	for k in Data.OBJ:
+		if int(bau.get(k, 0)) > 0:
+			out.append(k)
+	return out
+
+func inv_grade_y() -> float:
+	return inv_rect().position.y + 52.0 + 62.0 * 3.0 + 66.0
+
+func inv_celula(i: int) -> Rect2:
+	var r := inv_rect()
+	var col := i % INV_COLS
+	var lin := i / INV_COLS
+	var x0 := r.position.x + (r.size.x - (CEL + CEL_G) * INV_COLS + CEL_G) * 0.5
+	return Rect2(x0 + col * (CEL + CEL_G), inv_grade_y() + lin * (CEL + CEL_G), CEL, CEL)
+
+# abas de página (I, II, III, IV) como no Metin2/Cabal
+func inv_pag_rect(i: int) -> Rect2:
+	var c := inv_celula(0)
+	return Rect2(c.position.x + i * 44.0, inv_grade_y() - 24.0, 40.0, 20.0)
+
+func inv_paginas() -> int:
+	return 4
+
+func inv_linhas_vis() -> int:
+	return maxi(1, int((inv_rect().end.y - inv_grade_y() - 34.0) / (CEL + CEL_G)))
+
+func bau_celula(i: int) -> Rect2:
+	var r := bau_rect()
+	var col := i % INV_COLS
+	var lin := i / INV_COLS
+	var x0 := r.position.x + (r.size.x - (CEL + CEL_G) * INV_COLS + CEL_G) * 0.5
+	return Rect2(x0 + col * (CEL + CEL_G), r.position.y + 60.0 + lin * (CEL + CEL_G), CEL, CEL)
+
+func bau_linhas_vis() -> int:
+	return maxi(1, int((bau_rect().size.y - 100.0) / (CEL + CEL_G)))
+
+# item de grade sob o mouse: {"k": chave, "bau": bool}; slot do boneco: {"slot": nome}
+func inv_em(pos: Vector2) -> Dictionary:
+	if inv:
+		for sl in SLOTS_EQ:
+			if inv_slot_rect(sl).has_point(pos):
+				return {"slot": sl, "k": P["eq"][sl]}
+		for pi in 4:
+			if inv_pag_rect(pi).has_point(pos):
+				return {"pag": pi}
+		var its := inv_itens()
+		for i in inv_linhas_vis() * INV_COLS:
+			var idx := inv_rol * inv_linhas_vis() * INV_COLS + i
+			if idx >= its.size():
+				break
+			if inv_celula(i).has_point(pos):
+				return {"k": its[idx], "bau": false}
+	if bau_aberto:
+		var bi := bau_itens()
+		for i in bau_linhas_vis() * INV_COLS:
+			var idx2 := bau_rol * INV_COLS + i
+			if idx2 >= bi.size():
+				break
+			if bau_celula(i).has_point(pos):
+				return {"k": bi[idx2], "bau": true}
+	return {}
+
+func ui_sobre(pos: Vector2) -> bool:
+	return (bolsa and bolsa_rect().has_point(pos)) or (inv and inv_rect().has_point(pos)) or (bau_aberto and bau_rect().has_point(pos))
+
+func _inv_clique(pos: Vector2, btn: int, shift: bool) -> void:
+	var h := inv_em(pos)
+	if h.is_empty():
+		return
+	if h.has("pag"):
+		inv_rol = int(h["pag"])
+		return
+	if h.has("slot"):
+		if String(h["k"]) != "":
+			_desequipar(String(h["slot"]))
+		return
+	var k: String = h["k"]
+	if h["bau"]:
+		_bau_mover(k, false, shift)
+		return
+	if bau_aberto:
+		_bau_mover(k, true, shift)
+		return
+	var t: String = Data.OBJ[k]["t"]
+	if t == "consumo":
+		_pocao(k)
+	elif t == "grimorio":
+		_ler_grimorio(k)
+	elif _slot_de(k) != "":
+		_equipar(k)
+
+func _abrir_bau() -> void:
+	bau_aberto = true
+	inv = true
+	bau_rol = 0
 
 func bolsa_rect() -> Rect2:
 	var tam := get_viewport().get_visible_rect().size
@@ -1362,7 +1563,7 @@ func _bolsa_item_em(pos: Vector2) -> String:
 func _bolsa_clique(pos: Vector2, btn: int, shift: bool) -> void:
 	for i in ABAS.size():
 		if aba_rect(i).has_point(pos):
-			aba = i
+			aba = ABA_COD[i]
 			bscroll = 0
 			return
 	var ls := bolsa_linhas()
@@ -1535,7 +1736,7 @@ func _hab_auto(avisar := false) -> void:
 					_log("✨ Nova habilidade: %s (atalho %d). %s" % [H["n"], (i + 1) % 10, H["d"]], "#ffd166")
 				break
 		if avisar and not b.has(chave):
-			_log("✨ Nova habilidade: %s (abra a bolsa > Skills para pôr na barra)." % H["n"], "#ffd166")
+			_log("✨ Nova habilidade: %s (aperte B > Skills para pôr na barra)." % H["n"], "#ffd166")
 	if avisar:
 		for id in _habs_da_classe():
 			var H2: Dictionary = Data.HAB[id]
@@ -1987,7 +2188,7 @@ func _iniciar_coleta() -> bool:
 	if R.has("ferr"):
 		f = melhor_ferramenta(R["ferr"])
 	if f.is_empty() and R.get("exige", false):
-		_log("⛏ Você precisa de uma %s (bolsa > Criar)." % R["ferr"], "#e74c3c")
+		_log("⛏ Você precisa de uma %s (tecla B > Criar)." % R["ferr"], "#e74c3c")
 		return true
 	var dur := float(R["t"]) * (float(f["mult"]) if not f.is_empty() else (1.6 if R.has("ferr") else 1.0))
 	colh = {"no": n, "t": 0.0, "dur": dur, "golpe": 0.0, "bonus": int(f["bonus"]) if not f.is_empty() else 0}
@@ -1999,7 +2200,7 @@ func _coleta_tick(dt: float) -> void:
 	if colh == null:
 		return
 	var n: Dictionary = colh["no"]
-	if P["mov"] or P["dano_t"] > 0.0 or P["pv"] <= 0 or not n["vivo"] or dlg != "" or bolsa:
+	if P["mov"] or P["dano_t"] > 0.0 or P["pv"] <= 0 or not n["vivo"] or dlg != "" or bolsa or inv:
 		colh = null
 		return
 	colh["t"] += dt
@@ -2239,9 +2440,7 @@ func _falar() -> void:
 			_texto_dialogo()
 			return
 	if bau_perto():
-		bolsa = true
-		aba = 3
-		bscroll = 0
+		_abrir_bau()
 		return
 	if _iniciar_coleta():
 		return
@@ -2350,6 +2549,22 @@ func seguro() -> bool:
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed and tela == "jogo":
 		var mp: Vector2 = ev.position
+		if (inv and inv_rect().has_point(mp)) or (bau_aberto and bau_rect().has_point(mp)):
+			var no_bau: bool = bau_aberto and bau_rect().has_point(mp)
+			if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
+				if no_bau:
+					bau_rol = maxi(0, bau_rol - 1)
+				else:
+					inv_rol = maxi(0, inv_rol - 1)
+			elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				if no_bau:
+					bau_rol = mini(bau_rol + 1, maxi(0, int(ceil(bau_itens().size() / float(INV_COLS))) - bau_linhas_vis()))
+				else:
+					inv_rol = mini(inv_rol + 1, maxi(0, inv_paginas() - 1))
+			elif ev.button_index == MOUSE_BUTTON_LEFT or ev.button_index == MOUSE_BUTTON_RIGHT:
+				_inv_clique(mp, ev.button_index, ev.shift_pressed)
+				ignora_clique = Time.get_ticks_msec() + 300
+			return
 		if bolsa and bolsa_rect().has_point(mp):
 			if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
 				bscroll = maxi(0, bscroll - 1)
@@ -2360,13 +2575,13 @@ func _unhandled_input(ev: InputEvent) -> void:
 				ignora_clique = Time.get_ticks_msec() + 300
 			return
 		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
-			zoom = clampf(zoom - 1.2, 6.0, 26.0)
+			zoom = clampf(zoom - 1.2, 6.0, ZOOM_MAX)
 			return
 		if ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			zoom = clampf(zoom + 1.2, 6.0, 26.0)
+			zoom = clampf(zoom + 1.2, 6.0, ZOOM_MAX)
 			return
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_RIGHT and tela == "jogo":
-		var sb: bool = bolsa and bolsa_rect().has_point(ev.position)
+		var sb: bool = ui_sobre(ev.position)
 		if ev.pressed and not sb and dlg == "" and not parado:
 			arr_ativo = true
 		elif not ev.pressed:
@@ -2374,7 +2589,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventMouseMotion and arr_ativo and tela == "jogo":
 		cam_rumo = wrapf(cam_rumo - ev.relative.x * 0.006, -PI, PI)
-		inclina = clampf(inclina + ev.relative.y * 0.25, 8.0, 80.0)
+		inclina = clampf(inclina + ev.relative.y * 0.25, 12.0, INCL_MAX)
 		return
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 		if not _clicar(ev.position):
@@ -2465,15 +2680,21 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_J:
 			if ajuste_on:
 				aj["ry"] = float(aj["ry"]) + 0.3
-		KEY_I, KEY_B: bolsa = not bolsa
+		KEY_I:
+			inv = not inv
+			if not inv:
+				bau_aberto = false
+		KEY_B: bolsa = not bolsa
 		KEY_ESCAPE:
-			if bolsa:
+			if inv or bolsa or bau_aberto:
+				inv = false
 				bolsa = false
+				bau_aberto = false
 			else:
 				mouse_livre = not mouse_livre
 				_log("Mouse solto da janela (Esc de novo para prender)." if mouse_livre else "Mouse preso na janela.", "#f1c40f")
-		KEY_MINUS, KEY_KP_SUBTRACT: zoom = clampf(zoom + 1.5, 6.0, 26.0)
-		KEY_EQUAL, KEY_KP_ADD: zoom = clampf(zoom - 1.5, 6.0, 26.0)
+		KEY_MINUS, KEY_KP_SUBTRACT: zoom = clampf(zoom + 1.5, 6.0, ZOOM_MAX)
+		KEY_EQUAL, KEY_KP_ADD: zoom = clampf(zoom - 1.5, 6.0, ZOOM_MAX)
 		KEY_F9: _salvar(true)
 		KEY_TAB: _alvo_proximo()
 		KEY_F10: rede.hospedar()
@@ -2499,11 +2720,13 @@ func _process(dt: float) -> void:
 	mira = Vector2(P["x"], P["y"]) + fr * T * 3.0
 	if alvo_sel != null and alvo_sel["morto"] == 0:
 		mira = Vector2(alvo_sel["x"], alvo_sel["y"])
-	var sobre_bolsa: bool = bolsa and bolsa_rect().has_point(get_viewport().get_mouse_position())
+	var sobre_bolsa: bool = ui_sobre(get_viewport().get_mouse_position())
 	if arr_ativo and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		arr_ativo = false
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and dlg == "" and not sobre_bolsa and Time.get_ticks_msec() > ignora_clique:
 		_usar_q()
+	if bau_aberto and not bau_perto():
+		bau_aberto = false
 	P["cdA"] = max(0.0, P["cdA"] - dt)
 	P["cdF"] = max(0.0, P["cdF"] - dt)
 	P["atq_t"] = max(0.0, P["atq_t"] - dt)
@@ -2530,7 +2753,7 @@ func _process(dt: float) -> void:
 		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): fw += 1.0
 		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): fw -= 1.0
 		if fw != 0.0 or gira != 0.0:
-			var base := (60.0 if P.get("def", false) else 110.0) * (0.65 if carga() > capacidade() else 1.0)
+			var base := (60.0 if P.get("def", false) else 110.0) * (0.65 if carga() > capacidade() else 1.0) * (1.0 + _bonus_vel())
 			var vel := base if fw > 0.0 else (base * 0.6 if fw < 0.0 else base * 0.8)
 			P["mov"] = true
 			P["vel"] = vel

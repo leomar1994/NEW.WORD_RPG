@@ -2,13 +2,15 @@ class_name Data
 # Dados do jogo (regras de D&D 5e simplificadas), iguais à versão web.
 
 const T := 32
-const MW := 180
-const MH := 180
-const VX := 90
-const VY := 90
-const R_INI := 46.0
-const R_REG := 24.0
-const SLOTS := [Vector2(0,-60), Vector2(60,0), Vector2(0,60), Vector2(-60,0), Vector2(42,-42), Vector2(42,42), Vector2(-42,42), Vector2(-42,-42)]
+const MW := 320
+const MH := 320
+const VX := 160
+const VY := 160
+const R_INI := 76.0
+const R_REG := 36.0
+const SLOTS := [Vector2(0,-100), Vector2(100,0), Vector2(0,100), Vector2(-100,0), Vector2(70,-70), Vector2(70,70), Vector2(-70,70), Vector2(-70,-70)]
+const MAPA_V := 2            # muda quando o tamanho do mapa muda (saves antigos voltam para a vila)
+const SEP_MON := 14.0        # distância mínima (tiles) entre monstros ao nascer
 
 const CLASSES := {
 	"Guerreiro": {"cor": "#c0392b", "pv": 10, "atr": {"for": 15, "des": 12, "con": 14, "int": 8, "sab": 10, "car": 10}, "mira": "for", "dado": 8, "alc": 1.7, "ca": 16, "arma": "Espada longa 1d8", "f": "Golpe Poderoso (+1 dado, recarga 5s)", "cd": 5.0, "slot": 0},
@@ -125,6 +127,19 @@ const OBJ := {
 	"gibao_couro": {"n": "Gibão de Couro", "t": "armadura", "rar": 0, "p": 3.0, "ca": 1},
 	"cota_malha": {"n": "Cota de Malha", "t": "armadura", "rar": 0, "p": 8.0, "ca": 2},
 	"armadura_placas": {"n": "Armadura de Placas", "t": "armadura", "rar": 0, "p": 14.0, "ca": 3},
+	"capuz_couro": {"n": "Capuz de Couro", "t": "elmo", "rar": 0, "p": 0.8, "ca": 1},
+	"elmo_ferro": {"n": "Elmo de Ferro", "t": "elmo", "rar": 0, "p": 3.0, "ca": 1, "pv": 3},
+	"elmo_alado": {"n": "Elmo Alado", "t": "elmo", "rar": 2, "p": 2.5, "ca": 2, "pv": 5},
+	"luvas_couro": {"n": "Luvas de Couro", "t": "luvas", "rar": 0, "p": 0.5, "dano": 1},
+	"manoplas_ferro": {"n": "Manoplas de Ferro", "t": "luvas", "rar": 1, "p": 2.0, "dano": 1, "ca": 1},
+	"botas_couro": {"n": "Botas de Couro", "t": "botas", "rar": 0, "p": 1.0, "vel": 0.06},
+	"botas_ligeiras": {"n": "Botas Ligeiras", "t": "botas", "rar": 2, "p": 1.0, "vel": 0.14, "ca": 1},
+	"escudo_madeira": {"n": "Escudo de Madeira", "t": "escudo", "rar": 0, "p": 3.0, "ca": 1},
+	"escudo_ferro": {"n": "Escudo de Ferro", "t": "escudo", "rar": 1, "p": 6.0, "ca": 2},
+	"amuleto_vida": {"n": "Amuleto da Vida", "t": "amuleto", "rar": 1, "p": 0.2, "pv": 8},
+	"amuleto_dragao": {"n": "Amuleto do Dragão", "t": "amuleto", "rar": 3, "p": 0.2, "pv": 16, "ca": 1},
+	"anel_forca": {"n": "Anel da Força", "t": "anel", "rar": 1, "p": 0.1, "dano": 1},
+	"anel_sombras": {"n": "Anel das Sombras", "t": "anel", "rar": 3, "p": 0.1, "dano": 2, "vel": 0.05},
 	"machado_simples": {"n": "Machado Simples", "t": "ferramenta", "p": 2.0, "ferr": "machado", "mult": 0.75, "bonus": 0},
 	"machado_ferro": {"n": "Machado de Ferro", "t": "ferramenta", "p": 3.0, "ferr": "machado", "mult": 0.5, "bonus": 1},
 	"picareta_simples": {"n": "Picareta Simples", "t": "ferramenta", "p": 2.0, "ferr": "picareta", "mult": 0.75, "bonus": 0},
@@ -185,6 +200,14 @@ const RECEITAS := [
 	{"r": "picareta_simples", "i": {"madeira": 3, "osso": 2}},
 	{"r": "machado_ferro", "i": {"ferro": 3, "madeira": 2}},
 	{"r": "picareta_ferro", "i": {"ferro": 3, "madeira": 2, "couro": 1}},
+	{"r": "capuz_couro", "i": {"couro": 3, "pano": 1}},
+	{"r": "elmo_ferro", "i": {"ferro": 4, "couro": 1}},
+	{"r": "luvas_couro", "i": {"couro": 2, "pano": 1}},
+	{"r": "botas_couro", "i": {"couro": 3, "pano": 1}},
+	{"r": "escudo_madeira", "i": {"madeira": 4, "couro": 1}},
+	{"r": "escudo_ferro", "i": {"ferro": 6, "madeira": 2}},
+	{"r": "amuleto_vida", "i": {"gema_solar": 1, "osso": 3, "erva": 3}},
+	{"r": "anel_forca", "i": {"gema_solar": 1, "ferro": 2}},
 	{"r": "lamina_solar", "i": {"gema_solar": 2, "ferro": 4, "couro": 1}},
 	{"r": "cajado_solar", "i": {"gema_solar": 2, "madeira": 3, "osso": 2}},
 	{"r": "manto_nomade", "i": {"gema_solar": 1, "pano": 6, "couro": 3}},
