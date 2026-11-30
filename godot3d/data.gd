@@ -6,11 +6,11 @@ const MW := 320
 const MH := 320
 const VX := 160
 const VY := 160
-const R_INI := 76.0
-const R_REG := 36.0
+const R_INI := 90.0
+const R_REG := 40.0
 const SLOTS := [Vector2(0,-100), Vector2(100,0), Vector2(0,100), Vector2(-100,0), Vector2(70,-70), Vector2(70,70), Vector2(-70,70), Vector2(-70,-70)]
 const MAPA_V := 2            # muda quando o tamanho do mapa muda (saves antigos voltam para a vila)
-const SEP_MON := 14.0        # distância mínima (tiles) entre monstros ao nascer
+const SEP_MON := 12.0        # distância mínima (tiles) entre monstros ao nascer
 
 const CLASSES := {
 	"Guerreiro": {"cor": "#c0392b", "pv": 10, "atr": {"for": 15, "des": 12, "con": 14, "int": 8, "sab": 10, "car": 10}, "mira": "for", "dado": 8, "alc": 1.7, "ca": 16, "arma": "Espada longa 1d8", "f": "Golpe Poderoso (+1 dado, recarga 5s)", "cd": 5.0, "slot": 0},
@@ -43,7 +43,7 @@ const MON := {
 }
 
 const POOL := {
-	"vale": ["goblin", "lobo", "zumbi", "orc"],
+	"vale": ["goblin", "lobo", "zumbi", "aranha", "orc"],
 	"deserto": ["escorpiao", "mumia", "esqueleto"],
 	"neve": ["lobo_gelo", "yeti", "orc"],
 	"pantano": ["lagarto", "tronco", "goblin"],

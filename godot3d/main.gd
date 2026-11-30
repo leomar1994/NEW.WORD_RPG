@@ -640,7 +640,7 @@ func _povoar_inicial() -> void:
 	mons = []
 	var n := 0
 	var t := 0
-	while n < 56 and t < 8000:
+	while n < 80 and t < 8000:
 		t += 1
 		var p = _ponto_livre(VX, VY, Data.R_INI - 2, 27.0, Data.SEP_MON)
 		if p == null:
@@ -667,18 +667,18 @@ func _povoar_recursos(cx: float, cy: float, r: float, bioma: String, n: int, dmi
 func _povoar_recursos_inicial() -> void:
 	nos = []
 	colh = null
-	_povoar_recursos(VX, VY, Data.R_INI - 2, "vale", 120, 22.0)
+	_povoar_recursos(VX, VY, Data.R_INI - 2, "vale", 170, 22.0)
 	for r in regs:
 		_povoar_recursos_reg(r)
 
 func _povoar_recursos_reg(reg: Dictionary) -> void:
 	var c: Vector2 = Vector2(VX, VY) + Data.SLOTS[int(reg["k"])]
-	_povoar_recursos(c.x, c.y, Data.R_REG - 3, String(reg["bioma"]), 40, 0.0)
+	_povoar_recursos(c.x, c.y, Data.R_REG - 3, String(reg["bioma"]), 44, 0.0)
 
 func _povoar_regiao(reg: Dictionary) -> void:
 	var c: Vector2 = Vector2(VX, VY) + Data.SLOTS[int(reg["k"])]
 	var pool: Array = Data.POOL[reg["bioma"]]
-	for i in 12:
+	for i in 18:
 		var p = _ponto_livre(c.x, c.y, Data.R_REG - 3, 27.0, Data.SEP_MON)
 		if p != null:
 			mons.append(_novo_mon(pool.pick_random(), p))
@@ -2776,8 +2776,22 @@ func _process(dt: float) -> void:
 			alvo_sel = null
 		elif dlg == "" and not parado and not digitando and colh == null and not P.get("def", false) and float(P["cdA"]) <= 0.0:
 			var cc: Dictionary = Data.CLASSES[P["cls"]]
-			if dsel.length() <= (float(cc["alc"]) + 0.4) * T:
+			var alc := (float(cc["alc"]) + 0.4) * T
+			if dsel.length() <= alc:
 				_usar_q(alvo_sel)
+		if alvo_sel != null and dlg == "" and not parado and not digitando and colh == null and not P["mov"] and P["pv"] > 0 and not P.get("def", false):
+			# anda sozinho até o alvo (se você não estiver mexendo o personagem)
+			var alc2 := (float(Data.CLASSES[P["cls"]]["alc"]) + 0.4) * T
+			if dsel.length() > alc2 * 0.8:
+				var vb := 110.0 * (0.65 if carga() > capacidade() else 1.0) * (1.0 + _bonus_vel())
+				var vv := dsel.normalized() * vb * dt
+				P["mov"] = true
+				P["vel"] = vb
+				P["anim"] += dt * 10.0 * (vb / 110.0)
+				if _livre(P["x"] + vv.x, P["y"]):
+					P["x"] += vv.x
+				if _livre(P["x"], P["y"] + vv.y):
+					P["y"] += vv.y
 	if dlg == "" and P["pv"] > 0 and (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or float(P["atq_t"]) > 0.0):
 		var ang_f := cam_rumo
 		if alvo_sel != null:
