@@ -155,6 +155,13 @@ func _equip_visual(P: Dictionary) -> void:
 		mo.material_override = _mat(cores[eq["mochila"]])
 		mo.position = Vector3(0, 1.28, -0.2 - tam.z * 0.5)
 		mo.visible = true
+	if heroi.has_meta("glb"):
+		for lado0 in [-1, 1]:
+			var om0: Node = heroi.get_node_or_null("ombro_%d" % lado0)
+			if om0 != null:
+				om0.queue_free()
+		_armadura_vis(P)
+		return
 	var tier: int = {"gibao_couro": 1, "cota_malha": 2, "armadura_placas": 3}.get(eq["corpo"], 0)
 	for lado in [-1, 1]:
 		var nome := "ombro_%d" % lado
@@ -174,6 +181,258 @@ func _equip_visual(P: Dictionary) -> void:
 		om.material_override = _mat([Color("#6b4a2a"), Color("#8a929c"), Color("#b4bac2")][tier - 1], 0.0, 0.5 if tier > 1 else 0.85)
 		om.position = Vector3(0.3 * lado, 1.48, 0.0)
 		om.visible = true
+
+
+# ------------------------------------------------------------ armadura visível (estilo cavaleiro: elmo, ombreiras, túnica, joelheiras, grevas)
+const ESTILO_ARM := {
+	"gibao_couro": {"tun": "#6b4a2a", "aco": "#8f959c"},
+	"cota_malha": {"tun": "#2d4a8c", "aco": "#b9c0c8"},
+	"armadura_placas": {"tun": "#2b4584", "aco": "#d7dce2"},
+	"manto_nomade": {"tun": "#9a7a44", "aco": "#a8a08a"},
+	"manto_sombrio": {"tun": "#2e2342", "aco": "#8a8aa0"},
+	"cota_vital": {"tun": "#2d6a4a", "aco": "#cfd6d0"},
+	"armadura_dragao": {"tun": "#8a2018", "aco": "#d9c27a"},
+}
+
+func _mat_metal(c: Color, rug: float = 0.33, met: float = 0.6) -> StandardMaterial3D:
+	var k := "metal_%s_%s_%s" % [c.to_html(true), rug, met]
+	if mats.has(k):
+		return mats[k]
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = c
+	mt.metallic = met
+	mt.roughness = rug
+	mats[k] = mt
+	return mt
+
+func _forma(pai: Node3D, mesh: Mesh, pos: Vector3, mat: Material, esc := Vector3.ONE, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos
+	mi.scale = esc
+	mi.rotation = rot
+	pai.add_child(mi)
+	return mi
+
+func _esfera_m(r: float = 0.5) -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = 16
+	s.rings = 8
+	return s
+
+func _cilindro_m(rt: float, rb: float, h: float = 1.0) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = rt
+	c.bottom_radius = rb
+	c.height = h
+	c.radial_segments = 14
+	return c
+
+func _caixa_m(x: float, y: float, z: float) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = Vector3(x, y, z)
+	return b
+
+# peça presa a um osso mantendo a orientação do herói (off: x = para fora, y = cima, z = frente)
+func _p_rig(raiz: Node3D, lista: Array, sk: Skeleton3D, osso: int, off: Vector3, ref: int = -1) -> Node3D:
+	if osso < 0:
+		return null
+	var n := Node3D.new()
+	raiz.add_child(n)
+	lista.append({"tipo": "rig", "no": n, "sk": sk, "b": osso, "off": off, "ref": ref})
+	return n
+
+# peça esticada entre dois ossos (f = fração do caminho onde fica o centro; lf = fração do comprimento que cobre)
+func _p_seg(raiz: Node3D, lista: Array, sk: Skeleton3D, a: int, b: int, f: float, lf: float, mesh: Mesh, mat: Material) -> void:
+	if a < 0 or b < 0:
+		return
+	var n := Node3D.new()
+	raiz.add_child(n)
+	var mi := _forma(n, mesh, Vector3.ZERO, mat)
+	lista.append({"tipo": "seg", "no": n, "sk": sk, "a": a, "b": b, "f": f, "lf": lf, "mi": mi})
+
+func _armadura_vis(P: Dictionary) -> void:
+	var sks := heroi.find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty():
+		return
+	var eq: Dictionary = P["eq"]
+	var chave := "%s|%s|%s|%s|%s|%s|%d" % [eq["corpo"], eq["capacete"], eq["luvas"], eq["botas"], eq["ombreira"], eq["grevas"], heroi.get_instance_id()]
+	if str(heroi.get_meta("arm_chave", "")) == chave:
+		return
+	heroi.set_meta("arm_chave", chave)
+	var velho: Node = heroi.get_node_or_null("armadura_vis")
+	if velho != null:
+		heroi.remove_child(velho)
+		velho.queue_free()
+	var raiz := Node3D.new()
+	raiz.name = "armadura_vis"
+	heroi.add_child(raiz)
+	var sk: Skeleton3D = sks[0]
+	var L: Array = []
+	var cid: String = eq["corpo"]
+	var tier := 0
+	if cid != "":
+		tier = clampi(int(Data.OBJ[cid].get("ca", 1)), 1, 3)
+	var est: Dictionary = ESTILO_ARM.get(cid, {})
+	var c_tun := Color(String(est.get("tun", "#2d4a8c" if tier >= 2 else "#6b4a2a")))
+	var c_aco := Color(String(est.get("aco", "#c9d0d8")))
+	var ouro := _mat_metal(Color("#d4a93a"), 0.3, 0.7)
+	var aco := _mat_metal(c_aco)
+	var aco_b := _mat_metal(c_aco.lightened(0.12), 0.28)
+	var couro := _mat(Color("#5e3d22"), 0.0, 0.9)
+	var couro_c := _mat(Color("#7a5230"), 0.0, 0.9)
+	var tun := _mat(c_tun, 0.0, 0.85)
+	var tun_e := _mat(c_tun.darkened(0.25), 0.0, 0.85)
+	var calca := _mat(Color("#5b3b22"), 0.0, 0.9)
+	var i_hips := _osso(sk, "hips")
+	var i_sp := _osso(sk, "spine")
+	var i_sp2 := _osso(sk, "spine2")
+	var i_head := _osso(sk, "head")
+	if tier > 0:
+		# túnica do peito, cinto de couro com fivela dourada e saiote
+		var t1 := _p_rig(raiz, L, sk, i_sp2, Vector3(0, -0.02, 0))
+		if t1 != null:
+			_forma(t1, _caixa_m(0.40, 0.36, 0.27), Vector3.ZERO, tun)
+			if tier == 2:
+				_forma(t1, _caixa_m(0.07, 0.3, 0.015), Vector3(0, -0.01, 0.14), couro_c)
+				for k in 4:
+					_forma(t1, _caixa_m(0.12, 0.012, 0.012), Vector3(0, 0.11 - k * 0.075, 0.147), couro)
+			if tier >= 3:
+				_forma(t1, _caixa_m(0.31, 0.21, 0.05), Vector3(0, 0.05, 0.14), aco_b)
+				_forma(t1, _caixa_m(0.05, 0.075, 0.02), Vector3(0, 0.05, 0.17), ouro)
+				_forma(t1, _caixa_m(0.075, 0.025, 0.02), Vector3(0, 0.035, 0.17), ouro)
+		var cinto := _p_rig(raiz, L, sk, i_sp, Vector3(0, -0.03, 0))
+		if cinto != null:
+			_forma(cinto, _caixa_m(0.41, 0.065, 0.285), Vector3.ZERO, couro)
+			_forma(cinto, _caixa_m(0.07, 0.07, 0.03), Vector3(0, 0, 0.148), ouro)
+		if tier >= 1:
+			var sai := _p_rig(raiz, L, sk, i_hips, Vector3(0, -0.04, 0))
+			if sai != null:
+				_forma(sai, _caixa_m(0.40, 0.2, 0.27), Vector3.ZERO, tun_e)
+				_forma(sai, _caixa_m(0.05, 0.2, 0.02), Vector3(0, -0.0, 0.14), ouro if tier >= 3 else couro_c)
+	# ombreiras (peça própria): couro, aço ou reais (prata com borda dourada)
+	var omb: String = eq["ombreira"]
+	if omb != "":
+		var cor_omb := _mat_metal(Color("#cfd5dc") if omb != "ombreira_real" else Color("#e6eaee"))
+		for lado in ["left", "right"]:
+			var ia := _osso(sk, lado + "arm")
+			var om := _p_rig(raiz, L, sk, ia, Vector3(0.015, 0.075, 0.0), i_sp2)
+			if om == null:
+				continue
+			if omb == "ombreira_couro":
+				_forma(om, _esfera_m(), Vector3.ZERO, couro_c, Vector3(0.17, 0.09, 0.17))
+			elif omb == "ombreira_aco":
+				_forma(om, _esfera_m(), Vector3.ZERO, cor_omb, Vector3(0.19, 0.095, 0.19))
+				_forma(om, _esfera_m(), Vector3.ZERO, couro, Vector3(0.12, 0.1, 0.12))
+			else:
+				_forma(om, _esfera_m(), Vector3.ZERO, cor_omb, Vector3(0.22, 0.11, 0.21))
+				_forma(om, _esfera_m(), Vector3(0.015, -0.055, 0.0), aco, Vector3(0.19, 0.09, 0.18))
+				_forma(om, _cilindro_m(0.5, 0.5, 0.016), Vector3.ZERO, ouro, Vector3(0.23, 1.0, 0.22))
+				_forma(om, _caixa_m(0.04, 0.05, 0.02), Vector3(0.05, 0.045, 0.1), ouro)
+	# calças e grevas (peça própria)
+	var gre: String = eq["grevas"]
+	if gre != "":
+		var mg2 := _mat_metal(Color("#cfd5dc") if gre != "grevas_reais" else Color("#e6eaee"), 0.3)
+		for lado2 in ["left", "right"]:
+			var iu := _osso(sk, lado2 + "upleg")
+			var il := _osso(sk, lado2 + "leg")
+			var ifoot := _osso(sk, lado2 + "foot")
+			_p_seg(raiz, L, sk, iu, il, 0.5, 1.0, _cilindro_m(0.1, 0.082), calca)
+			if gre == "calca_couro":
+				_p_seg(raiz, L, sk, il, ifoot, 0.5, 0.9, _cilindro_m(0.072, 0.06), calca)
+			else:
+				_p_seg(raiz, L, sk, il, ifoot, 0.5, 0.82, _cilindro_m(0.075, 0.062), mg2)
+				var jo := _p_rig(raiz, L, sk, il, Vector3(0, 0.0, 0.055))
+				if jo != null:
+					_forma(jo, _esfera_m(), Vector3.ZERO, mg2, Vector3(0.17, 0.15, 0.12))
+					if gre == "grevas_reais":
+						_forma(jo, _esfera_m(), Vector3(0, 0, 0.03), ouro, Vector3(0.05, 0.05, 0.03))
+	# braçadeiras vêm com as manoplas
+	if eq["luvas"] == "manoplas_ferro":
+		for lado5 in ["left", "right"]:
+			_p_seg(raiz, L, sk, _osso(sk, lado5 + "forearm"), _osso(sk, lado5 + "hand"), 0.55, 0.62, _cilindro_m(0.062, 0.052), aco)
+	# botas (do set ou da armadura completa)
+	var botas: String = eq["botas"]
+	if botas != "":
+		var c_bota := Color("#5e3d22") if botas != "botas_ligeiras" else Color("#8a6a3a")
+		var mb := _mat(c_bota, 0.0, 0.88)
+		for lado3 in ["left", "right"]:
+			var ift := _osso(sk, lado3 + "foot")
+			var bt := _p_rig(raiz, L, sk, ift, Vector3(0, -0.035, 0.06))
+			if bt != null:
+				_forma(bt, _caixa_m(0.115, 0.1, 0.27), Vector3.ZERO, mb)
+				_forma(bt, _caixa_m(0.1, 0.07, 0.09), Vector3(0, -0.01, 0.15), aco if tier >= 3 else mb)
+			if botas != "":
+				_p_seg(raiz, L, sk, _osso(sk, lado3 + "leg"), ift, 0.78, 0.4, _cilindro_m(0.07, 0.066), mb)
+	# luvas
+	var luvas: String = eq["luvas"]
+	if luvas != "":
+		var mg := _mat(Color("#2b4584") if tier >= 2 else Color("#5e3d22"), 0.0, 0.85)
+		for lado4 in ["left", "right"]:
+			var ih := _osso(sk, lado4 + "hand")
+			var imid := _osso(sk, lado4 + "handmiddle1")
+			if imid >= 0:
+				_p_seg(raiz, L, sk, ih, imid, 0.55, 1.5, _esfera_m(), mg)
+			else:
+				var g := _p_rig(raiz, L, sk, ih, Vector3(0, -0.04, 0))
+				if g != null:
+					_forma(g, _esfera_m(), Vector3.ZERO, mg, Vector3(0.1, 0.12, 0.09))
+	# capacete
+	var cap: String = eq["capacete"]
+	if cap != "":
+		var h := _p_rig(raiz, L, sk, i_head, Vector3(0, 0.1, 0.0))
+		if h != null:
+			if cap == "capuz_couro":
+				_forma(h, _esfera_m(), Vector3(0, 0.005, -0.005), couro_c, Vector3(0.34, 0.3, 0.35))
+			else:
+				_forma(h, _esfera_m(), Vector3(0, 0.02, -0.005), aco_b, Vector3(0.345, 0.33, 0.36))
+				_forma(h, _caixa_m(0.2, 0.15, 0.04), Vector3(0, -0.04, 0.15), couro)
+				_forma(h, _caixa_m(0.2, 0.025, 0.045), Vector3(0, 0.035, 0.155), Color(0.03, 0.03, 0.04))
+				_forma(h, _cilindro_m(0.0, 0.035, 0.2), Vector3(0, 0.2, -0.02), aco_b, Vector3.ONE, Vector3(-0.25, 0, 0))
+				if cap == "elmo_alado":
+					for sd in [-1.0, 1.0]:
+						_forma(h, _caixa_m(0.02, 0.14, 0.15), Vector3(0.18 * sd, 0.09, -0.03), ouro, Vector3.ONE, Vector3(0, 0, -0.5 * sd))
+	heroi.set_meta("arm_pecas", L)
+
+func _bone_mundo(sk: Skeleton3D, i: int) -> Vector3:
+	return sk.to_global(sk.get_bone_global_pose(i).origin)
+
+func _armadura_tick() -> void:
+	if heroi == null or not heroi.has_meta("arm_pecas"):
+		return
+	var bas: Basis = heroi.global_transform.basis.orthonormalized()
+	var zf: Vector3 = bas.z
+	for p in (heroi.get_meta("arm_pecas") as Array):
+		var no: Node3D = p["no"]
+		if not is_instance_valid(no) or not no.is_inside_tree():
+			continue
+		var sk: Skeleton3D = p["sk"]
+		if p["tipo"] == "rig":
+			var pos := _bone_mundo(sk, int(p["b"]))
+			var off: Vector3 = p["off"]
+			var fora := bas.x
+			if int(p["ref"]) >= 0:
+				var d := pos - _bone_mundo(sk, int(p["ref"]))
+				fora = bas.x * (1.0 if bas.x.dot(d) >= 0.0 else -1.0)
+			no.global_transform = Transform3D(bas, pos + fora * off.x + bas.y * off.y + bas.z * off.z)
+		else:
+			var a := _bone_mundo(sk, int(p["a"]))
+			var b := _bone_mundo(sk, int(p["b"]))
+			var v := b - a
+			var ln := v.length()
+			if ln < 0.001:
+				continue
+			var y := v / ln
+			var x := y.cross(zf)
+			if x.length() < 0.01:
+				x = bas.x
+			x = x.normalized()
+			var z := x.cross(y).normalized()
+			no.global_transform = Transform3D(Basis(x, y, z), a + v * float(p["f"]))
+			(p["mi"] as Node3D).scale = Vector3(1.0, ln * float(p["lf"]), 1.0)
 
 # ------------------------------------------------------------ materiais e primitivas
 func _mat(c: Color, emis: float = 0.0, rug: float = 0.85) -> StandardMaterial3D:
@@ -1846,6 +2105,7 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 	if heroi.has_meta("glb"):
 		var def: bool = P.get("def", false)
 		_anim_glb(heroi, "atacar" if atq > 0.0 else ("defender" if def else ("andar" if mov else "idle")), an, 1.0 - atq / 0.4, mov)
+		_armadura_tick()
 		if heroi.has_meta("ap"):
 			var esc: Node3D = heroi.get_meta("escudo") if heroi.has_meta("escudo") else null
 			if esc != null and esc.is_inside_tree():

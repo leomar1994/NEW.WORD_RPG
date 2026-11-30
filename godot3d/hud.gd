@@ -151,7 +151,7 @@ func _icone(id: String, r: Rect2) -> void:
 			draw_arc(P.call(0.5, 0.32), w * 0.2 * esc, PI, TAU, 12, cor3.darkened(0.35), 3.0)
 			draw_rect(Rect2(rr.position + Vector2(rr.size.x * 0.2, rr.size.y * 0.5), Vector2(rr.size.x * 0.6, rr.size.y * 0.32)), cor3.lightened(0.15))
 		_:
-			if Data.OBJ.has(id) and ["elmo", "luvas", "botas", "escudo", "amuleto", "anel"].has(String(Data.OBJ[id]["t"])):
+			if Data.OBJ.has(id) and ["elmo", "luvas", "botas", "escudo", "amuleto", "anel", "ombreira", "grevas"].has(String(Data.OBJ[id]["t"])):
 				_icone_equip(String(Data.OBJ[id]["t"]), r, Color(Data.RAR_COR[int(Data.OBJ[id].get("rar", 0))]))
 			else:
 				draw_rect(Rect2(P.call(0.25, 0.25), Vector2(w * 0.5, h * 0.5)), Color("#6a6a6a"))
@@ -189,6 +189,15 @@ func _icone_equip(t: String, r: Rect2, cor: Color) -> void:
 			draw_line(P.call(0.72, 0.4), P.call(0.55, 0.62), Color("#c9a24a"), 2.0)
 			draw_circle(P.call(0.5, 0.7), w * 0.16, Color("#3a2a1a"))
 			draw_circle(P.call(0.5, 0.7), w * 0.12, cor)
+		"ombreira":
+			_poli([P.call(0.12, 0.62), P.call(0.2, 0.34), P.call(0.5, 0.2), P.call(0.8, 0.34), P.call(0.88, 0.62), P.call(0.5, 0.5)], metal)
+			draw_arc(P.call(0.5, 0.62), w * 0.38, PI, TAU, 14, cor, 2.5)
+			draw_circle(P.call(0.5, 0.36), w * 0.06, Color("#d4a93a"))
+		"grevas":
+			_poli([P.call(0.3, 0.1), P.call(0.7, 0.1), P.call(0.64, 0.9), P.call(0.36, 0.9)], metal)
+			draw_circle(P.call(0.5, 0.3), w * 0.14, esc)
+			draw_line(P.call(0.34, 0.6), P.call(0.66, 0.6), esc, 2.0)
+			draw_line(P.call(0.35, 0.75), P.call(0.65, 0.75), esc, 2.0)
 		"anel":
 			draw_arc(P.call(0.5, 0.58), w * 0.24, 0.0, TAU, 18, Color("#c9a24a"), 4.0)
 			draw_circle(P.call(0.5, 0.3), w * 0.1, cor)
@@ -411,7 +420,7 @@ func _inventario() -> void:
 		var sr: Rect2 = jogo.inv_slot_rect(sl)
 		_slot_caixa(sr, String(P["eq"][sl]), mouse, 0, String(jogo.SLOT_NOME[sl]))
 	# estatísticas
-	var yst := r.position.y + 52.0 + 62.0 * 3.0 + 4.0
+	var yst := r.position.y + 52.0 + 62.0 * 4.0 + 2.0
 	var st := "CA %d   Dano +%d   Vel +%d%%" % [jogo._ca(), jogo._bonus_dano(), int(jogo._bonus_vel() * 100.0)]
 	draw_string(f, Vector2(r.position.x, yst + 12), st, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 12, Color("#cdbb8a"))
 	var cg: float = jogo.carga()

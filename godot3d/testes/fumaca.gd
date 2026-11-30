@@ -30,10 +30,16 @@ func _rodar() -> void:
 	await _quadros(30)
 	# inventário e equipamentos novos
 	var P: Dictionary = jogo.get("P")
-	for k in ["capuz_couro", "elmo_ferro", "luvas_couro", "botas_couro", "escudo_madeira", "amuleto_vida", "anel_forca"]:
+	for k in ["capuz_couro", "elmo_alado", "luvas_couro", "manoplas_ferro", "botas_couro", "escudo_madeira", "amuleto_vida", "anel_forca", "armadura_placas", "ombreira_real", "grevas_reais"]:
 		P["inv"][k] = 1
 		jogo.call("_equipar", k)
 	print("[fumaca] CA=", jogo.call("_ca"), " dano+", jogo.call("_bonus_dano"), " vel+", jogo.call("_bonus_vel"), " pvmax=", P["pvmax"])
+	await _quadros(30)
+	for k2 in ["ombreira_couro", "calca_couro", "grevas_aco", "ombreira_aco", "botas_ligeiras", "gibao_couro", "cota_malha"]:
+		P["inv"][k2] = 1
+		jogo.call("_equipar", k2)
+		await _quadros(6)
+	print("[fumaca] pecas de armadura: ", (jogo.get("mundo").get("heroi").get_meta("arm_pecas", []) as Array).size() if jogo.get("mundo") != null else -1)
 	jogo.set("inv", true)
 	jogo.set("bolsa", true)
 	await _quadros(10)

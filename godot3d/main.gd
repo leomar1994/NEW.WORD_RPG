@@ -63,8 +63,8 @@ var inv := false                 # janela do inventário (I): equipamento + iten
 var bau_aberto := false          # janela do baú (separada do inventário)
 var inv_rol := 0                 # rolagem da grade de itens
 var bau_rol := 0
-const SLOTS_EQ := ["capacete", "amuleto", "anel", "arma", "corpo", "escudo", "luvas", "botas", "mochila"]
-const SLOT_NOME := {"capacete": "Elmo", "amuleto": "Amuleto", "anel": "Anel", "arma": "Arma", "corpo": "Armadura", "escudo": "Escudo", "luvas": "Luvas", "botas": "Botas", "mochila": "Mochila"}
+const SLOTS_EQ := ["capacete", "amuleto", "anel", "arma", "corpo", "escudo", "luvas", "ombreira", "mochila", "grevas", "botas"]
+const SLOT_NOME := {"capacete": "Elmo", "amuleto": "Amuleto", "anel": "Anel", "arma": "Arma", "corpo": "Armadura", "escudo": "Escudo", "luvas": "Luvas", "botas": "Botas", "mochila": "Mochila", "ombreira": "Ombros", "grevas": "Pernas"}
 const ZOOM_MAX := 17.0
 const INCL_MAX := 58.0
 var bscroll := 0
@@ -401,7 +401,7 @@ func _novo_jogo(cls: String, opt := {}) -> void:
 	var pv: int = int(c["pv"]) + Data.modv(int(a["con"]))
 	P = {"cls": cls, "nivel": 1, "xp": 0, "ouro": 20, "x": VX * T + 16.0, "y": (VY + 1) * T * 1.0, "a": a, "pts": 0,
 		"pvmax": pv, "pv": pv, "cdA": 0.0, "cdF": 0.0, "slots": 2, "face": 1,
-		"inv": _inv_inicial(), "eq": {"arma": "", "corpo": "", "mochila": "", "capacete": "", "luvas": "", "botas": "", "escudo": "", "amuleto": "", "anel": ""}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0, "def": false, "rumo": PI, "vel": 0.0, "cds": {}, "gri": [], "regen": 0.0, "sangria": 0.0, "surto": 0.0, "escudo": 0.0, "esq": 0.0, "bencao": 0.0, "veneno": 0, "furt_prox": false}
+		"inv": _inv_inicial(), "eq": {"arma": "", "corpo": "", "mochila": "", "capacete": "", "luvas": "", "botas": "", "escudo": "", "amuleto": "", "anel": "", "ombreira": "", "grevas": ""}, "barra": ["hab", "pocao", "grande", "energia", "", "", "", "", "", ""], "casa": false, "anim": 0.0, "mov": false, "atq_t": 0.0, "dano_t": 0.0, "def": false, "rumo": PI, "vel": 0.0, "cds": {}, "gri": [], "regen": 0.0, "sangria": 0.0, "surto": 0.0, "escudo": 0.0, "esq": 0.0, "bencao": 0.0, "veneno": 0, "furt_prox": false}
 	P["nome"] = conta.nome if online else ""
 	cam_rumo = float(P["rumo"])
 	var arma_ini := {"Guerreiro": "espada_ferro", "Mago": "cajado_runico", "Ladino": "adaga_aco", "Clérigo": "maca_ferro", "Bruxo": "cajado_runico", "Feiticeiro": "cajado_runico"}
@@ -492,7 +492,7 @@ func _carregar() -> void:
 	P["vel"] = 0.0
 	if not P.has("pts"):
 		P["pts"] = 0
-	for sq in ["capacete", "luvas", "botas", "escudo", "amuleto", "anel"]:
+	for sq in ["capacete", "luvas", "botas", "escudo", "amuleto", "anel", "ombreira", "grevas"]:
 		if not P["eq"].has(sq):
 			P["eq"][sq] = ""
 	if int(d.get("mapa_v", 1)) != Data.MAPA_V:
@@ -1020,7 +1020,7 @@ func _drop_equip(M: Dictionary) -> void:
 		elif t == "arma":
 			if (String(o.get("tipo", "")) == "cajado") == _conj() or randf() < 0.2:
 				pool.append(k)
-		elif t == "armadura" or t in ["elmo", "luvas", "botas", "escudo", "amuleto", "anel"]:
+		elif t == "armadura" or t in ["elmo", "luvas", "botas", "escudo", "amuleto", "anel", "ombreira", "grevas"]:
 			pool.append(k)
 	if pool.is_empty():
 		return
@@ -1213,7 +1213,7 @@ func _slot_de(k: String) -> String:
 		return "corpo"
 	if t == "mochila":
 		return "mochila"
-	return {"elmo": "capacete", "luvas": "luvas", "botas": "botas", "escudo": "escudo", "amuleto": "amuleto", "anel": "anel"}.get(t, "")
+	return {"elmo": "capacete", "luvas": "luvas", "botas": "botas", "escudo": "escudo", "amuleto": "amuleto", "anel": "anel", "ombreira": "ombreira", "grevas": "grevas"}.get(t, "")
 
 func _equipar(k: String) -> void:
 	var s := _slot_de(k)
@@ -1340,7 +1340,7 @@ func _desc(k: String) -> String:
 		return "%s+%d dano%s · %s · %.1f kg" % [rr, int(o["dano"]), ex, "cajado" if o.get("tipo", "") == "cajado" else "arma", float(o["p"])]
 	if t == "armadura":
 		return "%s+%d CA%s · %.1f kg" % [rr, int(o["ca"]), (" · skill: %s" % Data.HAB[o["skill"]]["n"]) if o.has("skill") else "", float(o["p"])]
-	if t in ["elmo", "luvas", "botas", "escudo", "amuleto", "anel"]:
+	if t in ["elmo", "luvas", "botas", "escudo", "amuleto", "anel", "ombreira", "grevas"]:
 		var ex2 := ""
 		if o.has("ca"):
 			ex2 += " +%d CA" % int(o["ca"])
@@ -1381,7 +1381,8 @@ func inv_slot_rect(slot: String) -> Rect2:
 	var pos := {
 		"capacete": Vector2(0, 0), "amuleto": Vector2(-1.15, 0.0), "anel": Vector2(1.15, 0.0),
 		"arma": Vector2(-1.15, 1.15), "corpo": Vector2(0, 1.15), "escudo": Vector2(1.15, 1.15),
-		"luvas": Vector2(-1.15, 2.3), "botas": Vector2(0, 2.3), "mochila": Vector2(1.15, 2.3)}
+		"luvas": Vector2(-1.15, 2.3), "ombreira": Vector2(0, 2.3), "mochila": Vector2(1.15, 2.3),
+		"grevas": Vector2(-0.575, 3.45), "botas": Vector2(0.575, 3.45)}
 	var p: Vector2 = pos[slot]
 	var w := 54.0
 	var h := 54.0
@@ -1402,7 +1403,7 @@ func bau_itens() -> Array:
 	return out
 
 func inv_grade_y() -> float:
-	return inv_rect().position.y + 52.0 + 62.0 * 3.0 + 66.0
+	return inv_rect().position.y + 52.0 + 62.0 * 4.0 + 62.0
 
 func inv_celula(i: int) -> Rect2:
 	var r := inv_rect()
