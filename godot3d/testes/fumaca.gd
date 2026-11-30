@@ -40,6 +40,24 @@ func _rodar() -> void:
 		jogo.call("_equipar", k2)
 		await _quadros(6)
 	print("[fumaca] pecas de armadura: ", (jogo.get("mundo").get("heroi").get_meta("arm_pecas", []) as Array).size() if jogo.get("mundo") != null else -1)
+	for k3 in ["espada_ferro", "adaga_aco", "espada_vento", "espada_sangue", "montante_furia", "maca_ferro", "espada_ferro"]:
+		P["inv"][k3] = 1
+		jogo.call("_equipar", k3)
+		await _quadros(8)
+		var hr: Node = jogo.get("mundo").get("heroi")
+		var sw: Node = hr.find_child("espada", true, false) if hr != null else null
+		var alt := -1.0
+		if sw != null:
+			var pts := PackedVector3Array()
+			jogo.get("mundo").call("_pontos_rec", sw, Transform3D.IDENTITY, pts)
+			if pts.size() > 0:
+				var mnx := 1e9
+				var mxx := -1e9
+				for pp in pts:
+					mnx = minf(mnx, pp.y)
+					mxx = maxf(mxx, pp.y)
+				alt = mxx - mnx
+		print("[fumaca] arma ", k3, " espada3d=", sw != null, " altura_y=", alt)
 	jogo.set("inv", true)
 	jogo.set("bolsa", true)
 	await _quadros(10)

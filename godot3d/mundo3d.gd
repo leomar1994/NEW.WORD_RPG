@@ -160,6 +160,7 @@ func _equip_visual(P: Dictionary) -> void:
 			var om0: Node = heroi.get_node_or_null("ombro_%d" % lado0)
 			if om0 != null:
 				om0.queue_free()
+		_arma_vis(P)
 		_armadura_vis(P)
 		return
 	var tier: int = {"gibao_couro": 1, "cota_malha": 2, "armadura_placas": 3}.get(eq["corpo"], 0)
@@ -183,6 +184,126 @@ func _equip_visual(P: Dictionary) -> void:
 		om.visible = true
 
 
+
+# ------------------------------------------------------------ espadas (pacote CC0 "3D swords lowpol") ligadas às armas do jogo
+# arma -> [arquivo, comprimento total em metros]
+const ESPADAS := {
+	"espada_ferro": ["espada_343", 1.0], "adaga_aco": ["espada_358", 0.5], "adaga_viper": ["espada_374", 0.52],
+	"adaga_sombra": ["espada_944", 0.55], "espada_vento": ["espada_289", 1.05], "lamina_solar": ["espada_132", 1.05],
+	"espada_sangue": ["espada_488", 1.15], "montante_furia": ["espada_941", 1.4],
+}
+
+func _pontos_rec(n: Node, xf: Transform3D, out: PackedVector3Array) -> void:
+	for f in n.get_children():
+		var xf2 := xf
+		if f is Node3D:
+			xf2 = xf * (f as Node3D).transform
+		if f is MeshInstance3D and (f as MeshInstance3D).mesh != null:
+			var ms: Mesh = (f as MeshInstance3D).mesh
+			for s in ms.get_surface_count():
+				var arr := ms.surface_get_arrays(s)
+				var vs = arr[Mesh.ARRAY_VERTEX]
+				if vs is PackedVector3Array:
+					for v in (vs as PackedVector3Array):
+						out.append(xf2 * v)
+		_pontos_rec(f, xf2, out)
+
+# Carrega a espada, descobre sozinha qual eixo é o comprimento e qual ponta é o cabo (a ponta com a guarda é mais larga),
+# e devolve um nó com o cabo na origem e a lâmina para +Y, com o comprimento pedido.
+func _espada_modelo(nome: String, comp: float, cor: Color) -> Node3D:
+	var cam := "res://modelos/armas/%s.fbx" % nome
+	if not ResourceLoader.exists(cam):
+		return null
+	var ps = load(cam)
+	if not (ps is PackedScene):
+		return null
+	var inst: Node3D = (ps as PackedScene).instantiate()
+	var pts := PackedVector3Array()
+	_pontos_rec(inst, Transform3D.IDENTITY, pts)
+	if pts.size() < 8:
+		inst.queue_free()
+		return null
+	var mn := pts[0]
+	var mx := pts[0]
+	for p in pts:
+		mn = Vector3(minf(mn.x, p.x), minf(mn.y, p.y), minf(mn.z, p.z))
+		mx = Vector3(maxf(mx.x, p.x), maxf(mx.y, p.y), maxf(mx.z, p.z))
+	var tam := mx - mn
+	var eixo := 0
+	if tam.y >= tam.x and tam.y >= tam.z:
+		eixo = 1
+	elif tam.z >= tam.x and tam.z >= tam.y:
+		eixo = 2
+	var dir_ax: Vector3 = [Vector3.RIGHT, Vector3.UP, Vector3.BACK][eixo]
+	var lo: float = [mn.x, mn.y, mn.z][eixo]
+	var comp_m: float = [tam.x, tam.y, tam.z][eixo]
+	var largura_lo := 0.0
+	var largura_hi := 0.0
+	var c_lo: Array = [Vector3(1e9, 1e9, 1e9), Vector3(-1e9, -1e9, -1e9)]
+	var c_hi: Array = [Vector3(1e9, 1e9, 1e9), Vector3(-1e9, -1e9, -1e9)]
+	for p in pts:
+		var t: float = ([p.x, p.y, p.z][eixo] - lo) / maxf(comp_m, 0.0001)
+		if t < 0.22:
+			c_lo[0] = Vector3(minf(c_lo[0].x, p.x), minf(c_lo[0].y, p.y), minf(c_lo[0].z, p.z))
+			c_lo[1] = Vector3(maxf(c_lo[1].x, p.x), maxf(c_lo[1].y, p.y), maxf(c_lo[1].z, p.z))
+		elif t > 0.78:
+			c_hi[0] = Vector3(minf(c_hi[0].x, p.x), minf(c_hi[0].y, p.y), minf(c_hi[0].z, p.z))
+			c_hi[1] = Vector3(maxf(c_hi[1].x, p.x), maxf(c_hi[1].y, p.y), maxf(c_hi[1].z, p.z))
+	var perp := [0, 1, 2]
+	perp.erase(eixo)
+	for qq in perp:
+		largura_lo = maxf(largura_lo, float([c_lo[1].x - c_lo[0].x, c_lo[1].y - c_lo[0].y, c_lo[1].z - c_lo[0].z][qq]))
+		largura_hi = maxf(largura_hi, float([c_hi[1].x - c_hi[0].x, c_hi[1].y - c_hi[0].y, c_hi[1].z - c_hi[0].z][qq]))
+	# a ponta mais estreita é a lâmina
+	var ponta := dir_ax if largura_hi <= largura_lo else -dir_ax
+	var cabo_t := 0.0 if largura_hi <= largura_lo else 1.0
+	var cabo: Vector3 = mn + tam * 0.5
+	cabo[eixo] = lo + comp_m * cabo_t
+	var rot := Quaternion(ponta.normalized(), Vector3.UP)
+	var k := comp / maxf(comp_m, 0.0001)
+	var raiz := Node3D.new()
+	raiz.name = "espada"
+	inst.transform = Transform3D(Basis(rot) * Basis.from_scale(Vector3(k, k, k)), -(Basis(rot) * cabo) * k)
+	raiz.add_child(inst)
+	var mt := _mat_metal(cor, 0.3, 0.7)
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).material_override = mt
+	return raiz
+
+func _arma_vis(P: Dictionary) -> void:
+	var arma: String = P["eq"]["arma"]
+	if str(heroi.get_meta("arma_chave", "?")) == arma + str(heroi.get_instance_id()):
+		return
+	heroi.set_meta("arma_chave", arma + str(heroi.get_instance_id()))
+	var velho: Node = heroi.find_child("arma_vis", true, false)
+	if velho != null:
+		velho.get_parent().remove_child(velho)
+		velho.queue_free()
+	var def: Array = heroi.get_meta("lamina_def", [])
+	var sks := heroi.find_children("*", "Skeleton3D", true, false)
+	var usar := ESPADAS.has(arma) and not sks.is_empty() and heroi.has_meta("lamina_def")
+	var sw: Node3D = null
+	if usar:
+		var rar := int(Data.OBJ[arma].get("rar", 0))
+		var cores := [Color("#c4cad2"), Color("#d8e0ea"), Color("#e6d9a0"), Color("#d9a0a0"), Color("#b9a0e6")]
+		sw = _espada_modelo(String(ESPADAS[arma][0]), float(ESPADAS[arma][1]), cores[clampi(rar, 0, 4)])
+	for n in def:
+		if is_instance_valid(n):
+			(n as Node3D).visible = sw == null
+	if sw == null:
+		return
+	var sk: Skeleton3D = sks[0]
+	var ib := _osso(sk, "righthand")
+	if ib < 0:
+		return
+	var ba := BoneAttachment3D.new()
+	ba.name = "arma_vis"
+	ba.bone_name = sk.get_bone_name(ib)
+	sk.add_child(ba)
+	var u: float = float(heroi.get_meta("u", 100.0))
+	sw.scale = Vector3(u, u, u)
+	sw.position = Vector3(0, -0.04, 0) * u
+	ba.add_child(sw)
 # ------------------------------------------------------------ armadura visível (estilo cavaleiro: elmo, ombreiras, túnica, joelheiras, grevas)
 const ESTILO_ARM := {
 	"gibao_couro": {"tun": "#6b4a2a", "aco": "#8f959c"},
@@ -1375,6 +1496,7 @@ func _armar_mixamo(envo: Node3D) -> void:
 		lamina.material_override = aco
 		lamina.position = Vector3(0, 0.5, 0) * u
 		ba.add_child(lamina)
+		envo.set_meta("lamina_def", [lamina])
 		var guarda := MeshInstance3D.new()
 		var gm := BoxMesh.new()
 		gm.size = Vector3(0.2, 0.03, 0.04) * u
@@ -1382,6 +1504,7 @@ func _armar_mixamo(envo: Node3D) -> void:
 		guarda.material_override = couro
 		guarda.position = Vector3(0, 0.08, 0) * u
 		ba.add_child(guarda)
+		envo.set_meta("lamina_def", [lamina, guarda])
 	var be := _osso(sk, "leftforearm")
 	if be >= 0:
 		var bb := BoneAttachment3D.new()
