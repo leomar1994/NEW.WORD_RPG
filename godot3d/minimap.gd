@@ -12,7 +12,7 @@ func _process(_dt: float) -> void:
 
 # O mapa é desenhado uma vez numa textura (e refeito só quando muda), não tile por tile a cada quadro.
 func _textura() -> void:
-	var ch := "%s_%d" % [str(jogo.wseed), jogo.regs.size()]
+	var ch := "%s_%d_%d" % [str(jogo.wseed), jogo.regs.size(), jogo.regs_v]
 	if ch == tex_chave and tex != null:
 		return
 	tex_chave = ch

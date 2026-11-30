@@ -96,6 +96,17 @@ func _rodar() -> void:
 	await jogo.call("_salvar", false)
 	jogo.call("_carregar")
 	print("[fumaca] arma depois de carregar: ", jogo.get("P")["eq"]["arma"])
+	# furtividade e ataque furtivo (Ladino) + novas terras
+	jogo.call("_novo_jogo", "Ladino")
+	for i in 5:
+		jogo.call("_esconder")
+		jogo.set("alvo_sel", null)
+	for i in 12:
+		jogo.set("feitas", 20)
+		jogo.set("mis", jogo.call("_missao_local"))
+		jogo.call("_concluir_missao")
+		await _quadros(3)
+	print("[fumaca] regiões: ", (jogo.get("regs") as Array).size(), " oculto=", jogo.get("P").get("oculto"))
 	# salvar e carregar
 	jogo.set("arq_save", "user://fumaca_teste.dat")
 	await jogo.call("_salvar", false)

@@ -11,6 +11,7 @@ const VY := Data.VY
 
 var wseed := 1
 var mapa: Array = []
+var regs_v := 0   # muda quando as regiões mudam (refaz mapa 3D e minimapa)
 var regs: Array = []          # regiões liberadas: {k, nome, bioma, desc}
 var mons: Array = []
 var nos: Array = []          # recursos coletáveis
@@ -514,6 +515,7 @@ func _carregar() -> void:
 	P["regen"] = 0.0
 	P["veneno"] = 0
 	P["furt_prox"] = false
+	P["oculto"] = false
 	if int(P["pv"]) <= 0:
 		P["pv"] = int(P["pvmax"])
 	aba = 2
@@ -712,6 +714,13 @@ func _monstros_disponiveis() -> Array:
 				s.append(id)
 	return s
 
+func _limpar_regiao(k: int) -> void:
+	var c: Vector2 = (Vector2(VX, VY) + Data.SLOTS[k]) * T
+	var raio := Data.R_REG * T
+	mons = mons.filter(func(o): return Vector2(o["x"], o["y"]).distance_to(c) > raio or o.get("missao", false))
+	nos = nos.filter(func(o): return Vector2(o["x"], o["y"]).distance_to(c) > raio)
+	alvo_sel = null
+
 func _slot_livre() -> int:
 	for k in 8:
 		var usado := false
@@ -745,9 +754,9 @@ func _missao_local() -> Dictionary:
 		"regiao": "Vale Inicial", "epilogo": "Bom trabalho! O caminho para novas terras se abriu.", "nova": null}
 	if regs.size() > 0 and randf() < 0.7:
 		m["regiao"] = String(regs.pick_random()["nome"])
-	if _slot_livre() >= 0:
-		var b: String = Data.ORDEM_BIOMAS[regs.size() % Data.ORDEM_BIOMAS.size()]
-		m["nova"] = {"bioma": b, "nome": String(Data.NOMES[b].pick_random()), "desc": ""}
+	# sempre há uma nova terra: com as 8 vagas cheias, a mais antiga é substituída por outra
+	var b: String = Data.ORDEM_BIOMAS[(regs.size() + feitas) % Data.ORDEM_BIOMAS.size()]
+	m["nova"] = {"bioma": b, "nome": String(Data.NOMES[b].pick_random()), "desc": ""}
 	return m
 
 func _mis_objetivo(m: Dictionary) -> String:
@@ -825,12 +834,20 @@ func _concluir_missao() -> void:
 	_subir_nivel()
 	if rede.modo == "host":
 		rede.missao_concluida.rpc(int(m["xp"]), int(m["ouro"]), String(m["titulo"]))
-	if m["nova"] != null and _slot_livre() >= 0:
-		var reg := {"k": _slot_livre(), "nome": m["nova"]["nome"], "bioma": m["nova"]["bioma"], "desc": m["nova"]["desc"]}
+	if m["nova"] != null:
+		var k := _slot_livre()
+		if k < 0:
+			var velha: Dictionary = regs.pop_front()
+			k = int(velha["k"])
+			_limpar_regiao(k)
+			_log("🗺 %s ficou para trás, engolida pela névoa." % velha["nome"], "#999999")
+		var reg := {"k": k, "nome": m["nova"]["nome"], "bioma": m["nova"]["bioma"], "desc": m["nova"]["desc"]}
 		regs.append(reg)
+		regs_v += 1
 		_povoar_regiao(reg)
 		_povoar_recursos_reg(reg)
 		_log("🗺 O mundo se expande: %s (%s) foi revelada!" % [reg["nome"], Data.BIOMAS[reg["bioma"]]], "#74b9ff")
+		_salvar()
 	mis = _missao_local()
 	if servidor:
 		mis["aceita"] = true
@@ -886,14 +903,22 @@ func _perto(raio: float):
 func _atacar(m: Dictionary, esp := "") -> void:
 	var c: Dictionary = Data.CLASSES[P["cls"]]
 	var M: Dictionary = Data.MON[m["id"]]
+	var estava_alerta: bool = m["aggro"]
+	# D&D 5e: escondido ou contra alvo desprevenido = vantagem (2d20, vale o maior)
+	var vant: bool = bool(P.get("oculto", false)) or not estava_alerta
 	var dado := randi_range(1, 20)
+	if vant:
+		dado = maxi(dado, randi_range(1, 20))
 	var bonus: int = _prof() + Data.modv(int(P["a"][c["mira"]]))
 	if float(P.get("bencao", 0.0)) > 0.0:
 		bonus += Data.dados(1, 4)
 	var tot := dado + bonus
 	var crit := dado == 20
 	var ok := crit or (dado != 1 and tot >= int(M["ca"]))
-	var estava_alerta: bool = m["aggro"]
+	# atacar revela o atacante (acertando ou errando)
+	if bool(P.get("oculto", false)):
+		P["oculto"] = false
+		_flutuar(Vector2(P["x"], P["y"] - 36), "revelado", "#999999")
 	P["atq_t"] = 0.4
 	m["aggro"] = true
 	if not ok:
@@ -908,10 +933,17 @@ func _atacar(m: Dictionary, esp := "") -> void:
 	if esp == "poder":
 		dm += Data.dados(1, int(c["dado"]))
 	if P["cls"] == "Ladino":
-		if esp == "furtivo":
-			dm += Data.dados(3, 6)
-		elif not estava_alerta or P.get("furt_prox", false):
-			dm += Data.dados(1, 6)
+		# Ataque Furtivo (5e): 1x por turno, ceil(nível/2)d6, com vantagem ou aliado colado no alvo
+		var aliado_perto := false
+		for al in aliados:
+			if Vector2(al["x"] - m["x"], al["y"] - m["y"]).length() < T * 1.5:
+				aliado_perto = true
+		if (vant or P.get("furt_prox", false) or aliado_perto) and float(P.get("furt_cd", 0.0)) <= 0.0:
+			var nd := ceili(float(P["nivel"]) / 2.0)
+			var sd := Data.dados(nd * (2 if crit else 1), 6)
+			dm += sd
+			P["furt_cd"] = 0.8
+			_flutuar(Vector2(m["x"], m["y"] - 40), "🗡 Furtivo +%d" % sd, "#a29bfe")
 		P["furt_prox"] = false
 	if int(P.get("veneno", 0)) > 0:
 		P["veneno"] -= 1
@@ -922,6 +954,37 @@ func _atacar(m: Dictionary, esp := "") -> void:
 		P["pv"] = mini(int(P["pvmax"]), int(P["pv"]) + maxi(1, dm / 2))
 	_log("🎲 %d+%d=%d vs CA %d — %s%d de dano" % [dado, bonus, tot, M["ca"], "CRÍTICO! " if crit else "", dm], "#f1c40f" if crit else "#ffffff")
 	_ferir(m, dm, crit)
+
+# Esconder-se (5e): teste de Furtividade contra a Percepção passiva dos monstros por perto
+func _esconder() -> void:
+	if parado or P["pv"] <= 0:
+		return
+	if bool(P.get("oculto", false)):
+		return
+	if float(P.get("esc_cd", 0.0)) > 0.0:
+		return
+	P["esc_cd"] = 3.0
+	for o in mons:
+		if o["morto"] == 0 and o["aggro"] and Vector2(o["x"] - P["x"], o["y"] - P["y"]).length() < T * 2.0:
+			_log("Não dá para se esconder com um inimigo colado em você.", "#e74c3c")
+			return
+	var rt := _teste("furtividade", 0, false)
+	var total: int = int(rt["tot"])
+	var visto := false
+	for o in mons:
+		if o["morto"] != 0 or Vector2(o["x"] - P["x"], o["y"] - P["y"]).length() > T * 8.0:
+			continue
+		if total < 10 + int(Data.MON[o["id"]]["atq"]) / 2 and rt["dado"] != 20:
+			visto = true
+	_log("🎲 Furtividade: %d vs Percepção passiva — %s" % [total, "visto" if visto else "escondido"], "#9ad8ff" if not visto else "#999999")
+	if visto:
+		return
+	P["oculto"] = true
+	P["furt_total"] = total
+	for o in mons:
+		if o["morto"] == 0 and Vector2(o["x"] - P["x"], o["y"] - P["y"]).length() < T * 12.0:
+			o["aggro"] = false
+	_flutuar(Vector2(P["x"], P["y"] - 30), "🥷 escondido", "#9ad8ff")
 
 func _sangue(pos: Vector2, n: int, c: Color) -> void:
 	for i in n:
@@ -2129,9 +2192,9 @@ func _usar_hab(id: String, ext := false) -> void:
 			P["x"] = np.x
 			P["y"] = np.y
 			P["furt_prox"] = true
-			for m in mons:
-				m["aggro"] = false
-			_log("👣 Passo Sombrio: o próximo golpe será furtivo.", "#a29bfe")
+			P["esc_cd"] = 0.0
+			_esconder()
+			_log("👣 Passo Sombrio: ação bônus de Esconder-se (vantagem no próximo golpe).", "#a29bfe")
 		"lamina_veneno":
 			P["veneno"] = 5
 			_log("☠ Lâmina Envenenada: os próximos 5 golpes causam +1d6.", "#7bed9f")
@@ -2343,6 +2406,8 @@ func _camp_tick(dt: float) -> void:
 				P["slots"] += 1
 
 func _monstro_ataca(m: Dictionary) -> void:
+	if bool(P.get("oculto", false)):
+		return
 	var M: Dictionary = Data.MON[m["id"]]
 	m["atq_t"] = 0.22
 	var dado := randi_range(1, 20)
@@ -2696,6 +2761,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_0: _usar_slot(9)
 		KEY_E: _falar()
 		KEY_V: _usar_skill_arma()
+		KEY_X: _esconder()
 		KEY_F12:
 			# atalho de teste: encolhe a janela e alterna entre esquerda/direita (teste com 2 instâncias)
 			var jan := get_window()
@@ -2804,6 +2870,8 @@ func _process(dt: float) -> void:
 		bau_aberto = false
 	P["cdA"] = max(0.0, P["cdA"] - dt)
 	P["cdF"] = max(0.0, P["cdF"] - dt)
+	P["furt_cd"] = maxf(0.0, float(P.get("furt_cd", 0.0)) - dt)
+	P["esc_cd"] = maxf(0.0, float(P.get("esc_cd", 0.0)) - dt)
 	if combo > 0:
 		combo_t -= dt
 		if combo_t <= 0.0:
@@ -2938,6 +3006,14 @@ func _process(dt: float) -> void:
 		var g: float = M["g"]
 		m["furt_cd"] = maxf(0.0, float(m.get("furt_cd", 0.0)) - dt)
 		var ve: bool = alvo_ok and (d < T * 5 or (m["aggro"] and d < T * 10))
+		if ve and alvo_id == 0 and bool(P.get("oculto", false)):
+			# escondido: o monstro só percebe com Percepção passiva >= Furtividade, e só de perto
+			ve = false
+			m["aggro"] = false
+			if d < T * 1.5 and 10 + int(M["atq"]) / 2 >= int(P.get("furt_total", 0)):
+				P["oculto"] = false
+				ve = true
+				_flutuar(Vector2(m["x"], m["y"] - 24), "❗ notou você", "#e74c3c")
 		if ve and not m["aggro"] and alvo_id == 0:
 			if float(m["furt_cd"]) > 0.0:
 				ve = false

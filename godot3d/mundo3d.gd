@@ -764,7 +764,7 @@ func _checar_mapa() -> void:
 func _checar_mapa_i() -> void:
 	var regs: Array = jogo.regs
 	var mp: Array = jogo.mapa
-	var ch := "%s_%d_%d" % [str(jogo.wseed), regs.size(), mp.size()]
+	var ch := "%s_%d_%d_%d" % [str(jogo.wseed), regs.size(), mp.size(), jogo.regs_v]
 	if ch == chave_mapa:
 		return
 	chave_mapa = ch
@@ -2277,6 +2277,10 @@ func _heroi_atualizar(pp: Vector2, dt: float) -> void:
 
 func _monstros_atualizar(pp: Vector2, dt: float) -> void:
 	var mons: Array = jogo.mons
+	for ki in mnos.keys():
+		if int(ki) >= mons.size():
+			(mnos[ki]["no"] as Node3D).queue_free()
+			mnos.erase(ki)
 	for i in mons.size():
 		var m: Dictionary = mons[i]
 		var mp := Vector2(float(m["x"]), float(m["y"])) / float(T)
@@ -2569,6 +2573,10 @@ func _recurso_modelo(n: Dictionary) -> Node3D:
 func _recursos_atualizar(pp: Vector2) -> void:
 	var nos: Array = jogo.nos
 	var agora := Time.get_ticks_msec() / 1000.0
+	for ki in rnos.keys():
+		if int(ki) >= nos.size():
+			(rnos[ki]["no"] as Node3D).queue_free()
+			rnos.erase(ki)
 	for i in nos.size():
 		var n: Dictionary = nos[i]
 		var np := Vector2(float(n["x"]), float(n["y"])) / float(T)
