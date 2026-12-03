@@ -917,7 +917,7 @@ func _montar_portais() -> void:
 			luz.omni_range = 4.0
 			luz.position.y = 1.0
 			no.add_child(luz)
-			var et := _etiqueta(("%s — E: entrar" if lado == 0 else "Saída — E") % jogo.masm_nome(k), 36, cor)
+			var et := _etiqueta(("%s — E: entrar" % jogo.masm_nome(k)) if lado == 0 else ("Saída de %s — E" % jogo.masm_nome(k)), 36, cor)
 			et.position.y = 2.2
 			no.add_child(et)
 			raiz_mapa.add_child(no)
