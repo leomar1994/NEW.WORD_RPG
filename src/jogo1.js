@@ -6,8 +6,11 @@ const sorte=a=>a[Math.floor(Math.random()*a.length)];
 // ============ REDE (a mesma do RPG: PeerJS em estrela + BroadcastChannel local) ============
 /*REDE*/
 // ============ DADOS ============
-const MW=170,MH=130,VX=85,VY=65,R_INI=30,R_REG=24;
+const MW=170,MH=192,VX=85,VY=65,R_INI=30,R_REG=24;
 const SLOTS=[[0,-44],[44,0],[0,44],[-44,0],[31,-31],[31,31],[-31,31],[-31,-31]];            // N L S O NL SL SO NO
+// Masmorras (covis): uma por vaga de terra, esculpida numa faixa extra abaixo do mapa (38x26 tiles cada)
+const DUNG_N={deserto:"Cripta do Faraó",neve:"Caverna Gélida",pantano:"Covil do Brejo",sombria:"Antro Sombrio",ruinas:"Catacumbas Antigas",vulcao:"Forja Infernal"};
+const masmR=k=>({x:2+(k%4)*42,y:134+Math.floor(k/4)*30,w:38,h:26});let masmSalas={};
 const CLASSES={
  Guerreiro:{cor:"#c0392b",pv:10,atr:{for:15,des:12,con:14,int:8,sab:10,car:10},arma:"Espada longa 1d8",dado:8,mira:"for",alc:1.7,ca:16,f:{nome:"Golpe Poderoso",txt:"+1 dado de dano, recarga 5s",cd:5}},
  Mago:{cor:"#6c5ce7",pv:6,atr:{for:8,des:14,con:12,int:15,sab:12,car:10},arma:"Raio de Fogo 1d10 (truque)",dado:10,mira:"int",alc:6,ca:12,proj:true,f:{nome:"Bola de Fogo",txt:"3d6 em área, gasta 1 espaço de magia",cd:2,slot:1}},
@@ -40,13 +43,32 @@ function gerarMapa(sd){const rr=mulberry(sd),gw=Math.ceil(MW/6)+2,gh=Math.ceil(M
   if(x<2||y<2||x>=MW-2||y>=MH-2)t=2;else if(n<.28)t=2;else if(n<.33)t=3;else if(n>.62)t=1;if(dist<12)t=dist<9?5:0;map[y].push(t)}}
  const rua=(x0,y0,x1,y1)=>{const n=Math.ceil(Math.hypot(x1-x0,y1-y0));for(let i=0;i<=n;i++){const x=Math.round(x0+(x1-x0)*i/n),y=Math.round(y0+(y1-y0)*i/n);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const X=x+a,Y=y+b;if(X>1&&Y>1&&X<MW-2&&Y<MH-2&&map[Y][X]!==5&&map[Y][X]!==6)map[Y][X]=4}}};
  SLOTS.forEach(([dx,dy])=>rua(VX,VY,VX+dx,VY+dy));
- casas.forEach(([x,y,w,h])=>{for(let j=0;j<h;j++)for(let i=0;i<w;i++)map[y+j][x+i]=6})}
-function acessivel(x,y){if(Math.hypot(x-VX,y-VY)<R_INI)return true;for(const r of regs){const[dx,dy]=SLOTS[r.k];if(Math.hypot(x-(VX+dx),y-(VY+dy))<R_REG)return true}return false}
+ casas.forEach(([x,y,w,h])=>{for(let j=0;j<h;j++)for(let i=0;i<w;i++)map[y+j][x+i]=6});masmSalas={};regs.forEach(carvarMasm)}
+function acessivel(x,y){if(Math.hypot(x-VX,y-VY)<R_INI)return true;for(const r of regs){const[dx,dy]=SLOTS[r.k];if(Math.hypot(x-(VX+dx),y-(VY+dy))<R_REG)return true;const a=masmR(r.k);if(x>=a.x&&x<a.x+a.w&&y>=a.y&&y<a.y+a.h)return true}return false}
 function regiaoEm(x,y){for(const r of regs){const[dx,dy]=SLOTS[r.k];if(Math.hypot(x-(VX+dx),y-(VY+dy))<R_REG&&Math.hypot(x-VX,y-VY)>=R_INI-4)return r}return null}
 const biomaEm=(x,y)=>regiaoEm(x,y)?.bioma||"vale";
-const solido=(tx,ty)=>tx<0||ty<0||tx>=MW||ty>=MH||map[ty][tx]===1||map[ty][tx]===2||map[ty][tx]===6||!acessivel(tx,ty);
-function novoMon(id,x,y,missao){const m=MON[id];return{id,x,y,hx:x,hy:y,tx:x,ty:y,hp:m.hp,morto:0,cd:0,aggro:0,missao:missao?1:0}}
+const solido=(tx,ty)=>tx<0||ty<0||tx>=MW||ty>=MH||map[ty][tx]===1||map[ty][tx]===2||map[ty][tx]===6||map[ty][tx]===8||!acessivel(tx,ty);
+function novoMon(id,x,y,missao,boss){const m=MON[id],hp=boss?m.hp*3:m.hp;return{id,x,y,hx:x,hy:y,tx:x,ty:y,hp,hpm:hp,boss:boss?boss:0,morto:0,cd:0,aggro:0,missao:missao?1:0}}
 function pontoLivre(cx,cy,r,rr){for(let i=0;i<400;i++){const a=rr()*6.283,dd=Math.sqrt(rr())*r,x=Math.round(cx+Math.cos(a)*dd),y=Math.round(cy+Math.sin(a)*dd);if(!solido(x,y)&&map[y][x]!==4&&Math.hypot(x-VX,y-VY)>14)return[x,y]}return null}
 function povoarInicial(){const rr=mulberry(seed+7);mons=[];let n=0,t=0;while(n<48&&t++<3000){const p=pontoLivre(VX,VY,R_INI-2,rr);if(!p)continue;const dist=Math.hypot(p[0]-VX,p[1]-VY);if(dist<16)continue;const pool=dist<24?POOL.vale.slice(0,2):POOL.vale;mons.push(novoMon(pool[Math.floor(rr()*pool.length)],p[0]*T+16,p[1]*T+16));n++}}
-function povoarRegiao(reg){const rr=mulberry(seed+31*(reg.k+1)),[dx,dy]=SLOTS[reg.k],pool=POOL[reg.bioma]||POOL.vale;for(let i=0;i<18;i++){const p=pontoLivre(VX+dx,VY+dy,R_REG-3,rr);if(!p)continue;mons.push(novoMon(pool[Math.floor(rr()*pool.length)],p[0]*T+16,p[1]*T+16))}}
+function povoarRegiao(reg){const rr=mulberry(seed+31*(reg.k+1)),[dx,dy]=SLOTS[reg.k],pool=POOL[reg.bioma]||POOL.vale;for(let i=0;i<18;i++){const p=pontoLivre(VX+dx,VY+dy,R_REG-3,rr);if(!p)continue;mons.push(novoMon(pool[Math.floor(rr()*pool.length)],p[0]*T+16,p[1]*T+16))};povoarMasm(reg)}
 function spawnMissao(id,reg,qtd){const rr=Math.random,k=reg?.k,[dx,dy]=k!=null?SLOTS[k]:[0,-20];let c=0;for(let i=0;i<qtd+2;i++){const p=pontoLivre(VX+dx,VY+dy,R_REG-4,rr);if(!p)continue;mons.push(novoMon(id,p[0]*T+16,p[1]*T+16,true));c++}return c}
+
+// ---- masmorras: salas e corredores sempre iguais para a mesma semente ----
+function carvarMasm(reg){const a=masmR(reg.k),rr=mulberry(seed*31+reg.k*977+(reg.g||0)*13);
+ for(let y=a.y;y<a.y+a.h;y++)for(let x=a.x;x<a.x+a.w;x++)map[y][x]=8;
+ const salas=[];for(let t=0;t<300&&salas.length<6;t++){const w=5+Math.floor(rr()*4),h=5+Math.floor(rr()*3),x=a.x+2+Math.floor(rr()*(a.w-w-4)),y=a.y+2+Math.floor(rr()*(a.h-h-4));
+  if(salas.every(o=>x-2>=o.x+o.w||x+w+2<=o.x||y-2>=o.y+o.h||y+h+2<=o.y))salas.push({x,y,w,h})}
+ const piso=(x,y,w,h)=>{for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)if(i>0&&j>0&&i<MW-1&&j<MH-1)map[j][i]=7};
+ salas.forEach(s=>piso(s.x,s.y,s.w,s.h));
+ for(let i=1;i<salas.length;i++){const A=salas[i-1],B=salas[i],ax=A.x+(A.w>>1),ay=A.y+(A.h>>1),bx=B.x+(B.w>>1),by=B.y+(B.h>>1);
+  for(let x=Math.min(ax,bx);x<=Math.max(ax,bx);x++)piso(x,ay,1,2);for(let y=Math.min(ay,by);y<=Math.max(ay,by);y++)piso(bx,y,2,1)}
+ masmSalas[reg.k]=salas}
+const masmSaida=k=>{const s=(masmSalas[k]||[])[0],a=masmR(k);return s?[s.x+(s.w>>1),s.y+(s.h>>1)]:[a.x+2,a.y+2]};
+function masmEntrada(k){const[dx,dy]=SLOTS[k],cx=VX+dx,cy=VY+dy;for(let d=0;d<12;d++)for(let j=-d;j<=d;j++)for(let i=-d;i<=d;i++){if(Math.max(Math.abs(i),Math.abs(j))!==d)continue;const x=cx+i,y=cy+j;if(x<2||y<2||x>=MW-2||y>=130)continue;if((map[y][x]===0||map[y][x]===3)&&!solido(x,y))return[x,y]}return[cx,cy]}
+const masmNome=k=>DUNG_N[(regs.find(r=>r.k===k)||{}).bioma]||"Masmorra";
+function povoarMasm(reg){const sa=masmSalas[reg.k]||[];if(sa.length<3)return;const rr=mulberry(seed+131*reg.k+(reg.g||0)),pool=[...(POOL[reg.bioma]||POOL.vale),"esqueleto","zumbi"].filter(i=>MON[i]);
+ let chefe=null;for(const i of POOL[reg.bioma]||[])if(MON[i]&&(!chefe||MON[i].xp>MON[chefe].xp))chefe=i;
+ for(let i=1;i<sa.length;i++){const s=sa[i];if(i===sa.length-1){if(!reg.limpa&&chefe)mons.push(novoMon(chefe,(s.x+(s.w>>1))*T+16,(s.y+(s.h>>1))*T+16,false,reg.k+1));continue}
+  const n=2+Math.floor(rr()*3);for(let q=0;q<n;q++){const x=s.x+1+Math.floor(rr()*(s.w-2)),y=s.y+1+Math.floor(rr()*(s.h-2));mons.push(novoMon(pool[Math.floor(rr()*pool.length)],x*T+16,y*T+16))}}}
+function limparRegiao(k){const[dx,dy]=SLOTS[k],a=masmR(k);mons=mons.filter(m=>{const tx=m.x/T,ty=m.y/T;if(tx>=a.x&&tx<a.x+a.w&&ty>=a.y&&ty<a.y+a.h)return false;return m.missao||Math.hypot(tx-(VX+dx),ty-(VY+dy))>R_REG})}

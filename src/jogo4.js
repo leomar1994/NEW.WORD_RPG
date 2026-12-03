@@ -5,7 +5,7 @@ function montarMundoHost(continuar){const sv=continuar?lerMundoSalvo():null;
  if(sv){seed=sv.seed;regs=sv.regs||[];feitas=sv.feitas||0;mis=sv.mis&&!sv.mis.gerando?sv.mis:null;gerarMapa(seed);povoarInicial();regs.forEach(povoarRegiao);if(mis&&mis.n<mis.qtd)spawnMissao(mis.alvo,regs.find(r=>r.nome===mis.regiao),mis.qtd-mis.n)}
  else{seed=Math.floor(Math.random()*1e9);regs=[];feitas=0;mis=null;gerarMapa(seed);povoarInicial()}
  mundoPronto=true}
-async function iniciar(modo,cls,nome,codigo,continuar){const sv=continuar?(()=>{try{return JSON.parse(localStorage.getItem("px-save")||"null")}catch(e){return null}})():null;P=sv||criarP(cls,nome);if(nome)P.nome=nome;
+async function iniciar(modo,cls,nome,codigo,continuar){const sv=continuar?(()=>{try{return JSON.parse(localStorage.getItem("px-save")||"null")}catch(e){return null}})():null;P=sv||criarP(cls,nome);P.oculto=0;if(nome)P.nome=nome;
  const st=t=>{$("tela").innerHTML=`<h1>⚔ Reinos de Pixel</h1><p>${t}</p>`};
  try{
   if(modo==="solo"){papel="solo";montarMundoHost(continuar);entrarNoMundo();if(!mis)gerarMissao()}

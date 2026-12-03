@@ -120,8 +120,11 @@ const Rede = (() => {
 })();
 
 // ============ DADOS ============
-const MW=170,MH=130,VX=85,VY=65,R_INI=30,R_REG=24;
+const MW=170,MH=192,VX=85,VY=65,R_INI=30,R_REG=24;
 const SLOTS=[[0,-44],[44,0],[0,44],[-44,0],[31,-31],[31,31],[-31,31],[-31,-31]];            // N L S O NL SL SO NO
+// Masmorras (covis): uma por vaga de terra, esculpida numa faixa extra abaixo do mapa (38x26 tiles cada)
+const DUNG_N={deserto:"Cripta do Faraó",neve:"Caverna Gélida",pantano:"Covil do Brejo",sombria:"Antro Sombrio",ruinas:"Catacumbas Antigas",vulcao:"Forja Infernal"};
+const masmR=k=>({x:2+(k%4)*42,y:134+Math.floor(k/4)*30,w:38,h:26});let masmSalas={};
 const CLASSES={
  Guerreiro:{cor:"#c0392b",pv:10,atr:{for:15,des:12,con:14,int:8,sab:10,car:10},arma:"Espada longa 1d8",dado:8,mira:"for",alc:1.7,ca:16,f:{nome:"Golpe Poderoso",txt:"+1 dado de dano, recarga 5s",cd:5}},
  Mago:{cor:"#6c5ce7",pv:6,atr:{for:8,des:14,con:12,int:15,sab:12,car:10},arma:"Raio de Fogo 1d10 (truque)",dado:10,mira:"int",alc:6,ca:12,proj:true,f:{nome:"Bola de Fogo",txt:"3d6 em área, gasta 1 espaço de magia",cd:2,slot:1}},
@@ -154,16 +157,35 @@ function gerarMapa(sd){const rr=mulberry(sd),gw=Math.ceil(MW/6)+2,gh=Math.ceil(M
   if(x<2||y<2||x>=MW-2||y>=MH-2)t=2;else if(n<.28)t=2;else if(n<.33)t=3;else if(n>.62)t=1;if(dist<12)t=dist<9?5:0;map[y].push(t)}}
  const rua=(x0,y0,x1,y1)=>{const n=Math.ceil(Math.hypot(x1-x0,y1-y0));for(let i=0;i<=n;i++){const x=Math.round(x0+(x1-x0)*i/n),y=Math.round(y0+(y1-y0)*i/n);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const X=x+a,Y=y+b;if(X>1&&Y>1&&X<MW-2&&Y<MH-2&&map[Y][X]!==5&&map[Y][X]!==6)map[Y][X]=4}}};
  SLOTS.forEach(([dx,dy])=>rua(VX,VY,VX+dx,VY+dy));
- casas.forEach(([x,y,w,h])=>{for(let j=0;j<h;j++)for(let i=0;i<w;i++)map[y+j][x+i]=6})}
-function acessivel(x,y){if(Math.hypot(x-VX,y-VY)<R_INI)return true;for(const r of regs){const[dx,dy]=SLOTS[r.k];if(Math.hypot(x-(VX+dx),y-(VY+dy))<R_REG)return true}return false}
+ casas.forEach(([x,y,w,h])=>{for(let j=0;j<h;j++)for(let i=0;i<w;i++)map[y+j][x+i]=6});masmSalas={};regs.forEach(carvarMasm)}
+function acessivel(x,y){if(Math.hypot(x-VX,y-VY)<R_INI)return true;for(const r of regs){const[dx,dy]=SLOTS[r.k];if(Math.hypot(x-(VX+dx),y-(VY+dy))<R_REG)return true;const a=masmR(r.k);if(x>=a.x&&x<a.x+a.w&&y>=a.y&&y<a.y+a.h)return true}return false}
 function regiaoEm(x,y){for(const r of regs){const[dx,dy]=SLOTS[r.k];if(Math.hypot(x-(VX+dx),y-(VY+dy))<R_REG&&Math.hypot(x-VX,y-VY)>=R_INI-4)return r}return null}
 const biomaEm=(x,y)=>regiaoEm(x,y)?.bioma||"vale";
-const solido=(tx,ty)=>tx<0||ty<0||tx>=MW||ty>=MH||map[ty][tx]===1||map[ty][tx]===2||map[ty][tx]===6||!acessivel(tx,ty);
-function novoMon(id,x,y,missao){const m=MON[id];return{id,x,y,hx:x,hy:y,tx:x,ty:y,hp:m.hp,morto:0,cd:0,aggro:0,missao:missao?1:0}}
+const solido=(tx,ty)=>tx<0||ty<0||tx>=MW||ty>=MH||map[ty][tx]===1||map[ty][tx]===2||map[ty][tx]===6||map[ty][tx]===8||!acessivel(tx,ty);
+function novoMon(id,x,y,missao,boss){const m=MON[id],hp=boss?m.hp*3:m.hp;return{id,x,y,hx:x,hy:y,tx:x,ty:y,hp,hpm:hp,boss:boss?boss:0,morto:0,cd:0,aggro:0,missao:missao?1:0}}
 function pontoLivre(cx,cy,r,rr){for(let i=0;i<400;i++){const a=rr()*6.283,dd=Math.sqrt(rr())*r,x=Math.round(cx+Math.cos(a)*dd),y=Math.round(cy+Math.sin(a)*dd);if(!solido(x,y)&&map[y][x]!==4&&Math.hypot(x-VX,y-VY)>14)return[x,y]}return null}
 function povoarInicial(){const rr=mulberry(seed+7);mons=[];let n=0,t=0;while(n<48&&t++<3000){const p=pontoLivre(VX,VY,R_INI-2,rr);if(!p)continue;const dist=Math.hypot(p[0]-VX,p[1]-VY);if(dist<16)continue;const pool=dist<24?POOL.vale.slice(0,2):POOL.vale;mons.push(novoMon(pool[Math.floor(rr()*pool.length)],p[0]*T+16,p[1]*T+16));n++}}
-function povoarRegiao(reg){const rr=mulberry(seed+31*(reg.k+1)),[dx,dy]=SLOTS[reg.k],pool=POOL[reg.bioma]||POOL.vale;for(let i=0;i<18;i++){const p=pontoLivre(VX+dx,VY+dy,R_REG-3,rr);if(!p)continue;mons.push(novoMon(pool[Math.floor(rr()*pool.length)],p[0]*T+16,p[1]*T+16))}}
+function povoarRegiao(reg){const rr=mulberry(seed+31*(reg.k+1)),[dx,dy]=SLOTS[reg.k],pool=POOL[reg.bioma]||POOL.vale;for(let i=0;i<18;i++){const p=pontoLivre(VX+dx,VY+dy,R_REG-3,rr);if(!p)continue;mons.push(novoMon(pool[Math.floor(rr()*pool.length)],p[0]*T+16,p[1]*T+16))};povoarMasm(reg)}
 function spawnMissao(id,reg,qtd){const rr=Math.random,k=reg?.k,[dx,dy]=k!=null?SLOTS[k]:[0,-20];let c=0;for(let i=0;i<qtd+2;i++){const p=pontoLivre(VX+dx,VY+dy,R_REG-4,rr);if(!p)continue;mons.push(novoMon(id,p[0]*T+16,p[1]*T+16,true));c++}return c}
+
+// ---- masmorras: salas e corredores sempre iguais para a mesma semente ----
+function carvarMasm(reg){const a=masmR(reg.k),rr=mulberry(seed*31+reg.k*977+(reg.g||0)*13);
+ for(let y=a.y;y<a.y+a.h;y++)for(let x=a.x;x<a.x+a.w;x++)map[y][x]=8;
+ const salas=[];for(let t=0;t<300&&salas.length<6;t++){const w=5+Math.floor(rr()*4),h=5+Math.floor(rr()*3),x=a.x+2+Math.floor(rr()*(a.w-w-4)),y=a.y+2+Math.floor(rr()*(a.h-h-4));
+  if(salas.every(o=>x-2>=o.x+o.w||x+w+2<=o.x||y-2>=o.y+o.h||y+h+2<=o.y))salas.push({x,y,w,h})}
+ const piso=(x,y,w,h)=>{for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)if(i>0&&j>0&&i<MW-1&&j<MH-1)map[j][i]=7};
+ salas.forEach(s=>piso(s.x,s.y,s.w,s.h));
+ for(let i=1;i<salas.length;i++){const A=salas[i-1],B=salas[i],ax=A.x+(A.w>>1),ay=A.y+(A.h>>1),bx=B.x+(B.w>>1),by=B.y+(B.h>>1);
+  for(let x=Math.min(ax,bx);x<=Math.max(ax,bx);x++)piso(x,ay,1,2);for(let y=Math.min(ay,by);y<=Math.max(ay,by);y++)piso(bx,y,2,1)}
+ masmSalas[reg.k]=salas}
+const masmSaida=k=>{const s=(masmSalas[k]||[])[0],a=masmR(k);return s?[s.x+(s.w>>1),s.y+(s.h>>1)]:[a.x+2,a.y+2]};
+function masmEntrada(k){const[dx,dy]=SLOTS[k],cx=VX+dx,cy=VY+dy;for(let d=0;d<12;d++)for(let j=-d;j<=d;j++)for(let i=-d;i<=d;i++){if(Math.max(Math.abs(i),Math.abs(j))!==d)continue;const x=cx+i,y=cy+j;if(x<2||y<2||x>=MW-2||y>=130)continue;if((map[y][x]===0||map[y][x]===3)&&!solido(x,y))return[x,y]}return[cx,cy]}
+const masmNome=k=>DUNG_N[(regs.find(r=>r.k===k)||{}).bioma]||"Masmorra";
+function povoarMasm(reg){const sa=masmSalas[reg.k]||[];if(sa.length<3)return;const rr=mulberry(seed+131*reg.k+(reg.g||0)),pool=[...(POOL[reg.bioma]||POOL.vale),"esqueleto","zumbi"].filter(i=>MON[i]);
+ let chefe=null;for(const i of POOL[reg.bioma]||[])if(MON[i]&&(!chefe||MON[i].xp>MON[chefe].xp))chefe=i;
+ for(let i=1;i<sa.length;i++){const s=sa[i];if(i===sa.length-1){if(!reg.limpa&&chefe)mons.push(novoMon(chefe,(s.x+(s.w>>1))*T+16,(s.y+(s.h>>1))*T+16,false,reg.k+1));continue}
+  const n=2+Math.floor(rr()*3);for(let q=0;q<n;q++){const x=s.x+1+Math.floor(rr()*(s.w-2)),y=s.y+1+Math.floor(rr()*(s.h-2));mons.push(novoMon(pool[Math.floor(rr()*pool.length)],x*T+16,y*T+16))}}}
+function limparRegiao(k){const[dx,dy]=SLOTS[k],a=masmR(k);mons=mons.filter(m=>{const tx=m.x/T,ty=m.y/T;if(tx>=a.x&&tx<a.x+a.w&&ty>=a.y&&ty<a.y+a.h)return false;return m.missao||Math.hypot(tx-(VX+dx),ty-(VY+dy))>R_REG})}
 
 // ============ ESTADO ============
 let P=null,proj=[],flo=[],regsLog=[],hora=.3,dialogo=null,mapaGrande=false,parado=true,nota=0,papel="solo",souAnf=true;
@@ -179,9 +201,9 @@ canal.onmessage=ev=>{try{recebe(ev.data||{})}catch(e){console.warn(e)}};
 function lerMundoSalvo(){try{return JSON.parse(localStorage.getItem("px-mundo")||"null")}catch(e){return null}}
 function salvarMundo(){if(papel==="cli")return;try{localStorage.setItem("px-mundo",JSON.stringify({seed,regs,mis,feitas}))}catch(e){}}
 function salvar(){try{localStorage.setItem("px-save",JSON.stringify(P))}catch(e){}}
-function pacoteMundo(extra){return{t:"mundo",seed,regs,mis:misPub(),feitas,mons:mons.map(m=>[m.id,m.hx|0,m.hy|0,m.missao]),...(extra||{})}}
-function aplicarMundo(m){seed=m.seed;gerarMapa(seed);regs=m.regs||[];feitas=m.feitas||0;mis=m.mis||null;
- const velho=mons;mons=m.mons.map((a,i)=>{const o=velho[i];return o&&o.id===a[0]?o:novoMon(a[0],a[1],a[2],a[3])});mundoPronto=true}
+function pacoteMundo(extra){return{t:"mundo",seed,regs,mis:misPub(),feitas,mons:mons.map(m=>[m.id,m.hx|0,m.hy|0,m.missao,m.boss||0]),...(extra||{})}}
+function aplicarMundo(m){seed=m.seed;regs=m.regs||[];gerarMapa(seed);feitas=m.feitas||0;mis=m.mis||null;
+ const velho=mons;mons=m.mons.map((a,i)=>{const o=velho[i];return o&&o.id===a[0]?o:novoMon(a[0],a[1],a[2],a[3],a[4])});mundoPronto=true}
 // ============ MISSÕES (a IA cria; o mundo cresce a cada missão cumprida) ============
 const misPub=()=>mis?{titulo:mis.titulo,fala:mis.fala,alvo:mis.alvo,qtd:mis.qtd,n:mis.n,xp:mis.xp,ouro:mis.ouro,regiao:mis.regiao,epilogo:mis.epilogo,nova:mis.nova,gerando:mis.gerando}:null;
 function lerIA(){try{return JSON.parse(localStorage.getItem("px_ia")||"null")}catch(e){return null}}
@@ -201,7 +223,7 @@ function monstrosDisponiveis(){const s=new Set(POOL.vale);regs.forEach(r=>(POOL[
 function slotLivre(){for(let k=0;k<8;k++)if(!regs.some(r=>r.k===k))return k;return -1}
 function validarMissao(j,nivel){if(!j||typeof j!=="object")return null;const disp=monstrosDisponiveis();let alvo=String(j.alvo||"").toLowerCase().trim();if(!MON[alvo]){alvo=Object.keys(MON).find(k=>MON[k].n.toLowerCase()===alvo)||"";}if(!disp.includes(alvo))alvo=sorte(disp);
  const qtd=clamp(parseInt(j.qtd)||4,2,8),dif=MON[alvo].xp;let reg=regsNomes().find(n=>n.toLowerCase()===String(j.regiao_alvo||"").toLowerCase())||sorte(regsNomes());
- let nova=null;if(slotLivre()>=0){const b=Object.keys(BIOMAS).includes(j.nova_regiao?.bioma)?j.nova_regiao.bioma:ORDEM_BIOMAS[regs.length%ORDEM_BIOMAS.length];
+ let nova=null;{const b=Object.keys(BIOMAS).includes(j.nova_regiao?.bioma)?j.nova_regiao.bioma:ORDEM_BIOMAS[regs.length%ORDEM_BIOMAS.length];
   nova={bioma:b,nome:String(j.nova_regiao?.nome||sorte(NOMES[b])).slice(0,40),desc:String(j.nova_regiao?.descricao||"").slice(0,220)}}
  return{titulo:String(j.titulo||"Missão da Guilda").slice(0,60),fala:String(j.fala_npc||"Precisamos de você.").slice(0,420),epilogo:String(j.epilogo||"A Guilda agradece.").slice(0,300),alvo,qtd,n:0,xp:Math.round(qtd*dif*.8+60),ouro:Math.round(qtd*(MON[alvo].ouro[1]+3)),regiao:reg,nova,gerando:false}}
 function missaoLocal(){const disp=monstrosDisponiveis(),alvo=feitas===0?"goblin":sorte(disp),qtd=feitas===0?4:R(3,6),n=MON[alvo].n;
@@ -217,7 +239,7 @@ async function gerarMissao(){if(papel==="cli"||gerandoMis)return;gerandoMis=true
  mis=nova||missaoLocal();gerandoMis=false;spawnMissao(mis.alvo,regs.find(r=>r.nome===mis.regiao),mis.qtd);salvarMundo();env(pacoteMundo());env({t:"log",txt:`📜 Nova missão da Guilda: ${mis.titulo}`,cor:"#f1c40f"});log(`📜 Nova missão da Guilda: ${mis.titulo}`,"#f1c40f");}
 function concluirMissao(){if(!mis||mis.gerando)return;const m=mis,nm=outros.size+1,bonus=1+.1*(nm-1);env({t:"misok",titulo:m.titulo,xp:m.xp,ouro:m.ouro,epilogo:m.epilogo,bonus});ganharRecompensa(m.titulo,m.xp,m.ouro,m.epilogo,bonus);
  mons.forEach(x=>{x.missao=0});feitas++;mis=null;
- if(m.nova&&slotLivre()>=0){const reg={k:slotLivre(),nome:m.nova.nome,bioma:m.nova.bioma,desc:m.nova.desc};regs.push(reg);povoarRegiao(reg);const msg=`🗺 O mundo se expande: ${reg.nome} (${BIOMAS[reg.bioma]}) foi revelada! ${reg.desc}`;log(msg,"#74b9ff");env({t:"log",txt:msg,cor:"#74b9ff"})}
+ if(m.nova){let k=slotLivre();if(k<0){const v=regs.shift();k=v.k;limparRegiao(k);log(`🗺 ${v.nome} ficou para trás, engolida pela névoa.`,"#999")}const reg={k,nome:m.nova.nome,bioma:m.nova.bioma,desc:m.nova.desc,g:feitas};regs.push(reg);carvarMasm(reg);povoarRegiao(reg);const msg=`🗺 O mundo se expande: ${reg.nome} (${BIOMAS[reg.bioma]}) foi revelada! ${reg.desc}`;log(msg,"#74b9ff");env({t:"log",txt:msg,cor:"#74b9ff"})}
  salvarMundo();env(pacoteMundo());setTimeout(gerarMissao,1200)}
 function ganharRecompensa(t,xp,ouro,epi,bonus){const x=Math.round(xp*(bonus||1));P.xp+=x;P.ouro+=ouro;log(`📜 Missão cumprida: ${t} (+${x} XP, +${ouro} 🪙)${bonus>1?" bônus de grupo!":""}`,"#f1c40f");if(epi)log("“"+epi+"”","#c9a24a");subirNivel();salvar()}
 function subirNivel(){while(P.nivel<10&&P.xp>=XPN[P.nivel]){P.nivel++;const gg=Math.max(1,R(1,CLASSES[P.cls].pv)+mod(P.a.con));P.pvmax+=gg;P.pv=P.pvmax;P.slots=slotsMax();log(`⭐ Nível ${P.nivel}! PV máx +${gg}, proficiência +${prof()}`,"#f1c40f");flutuar(P.x,P.y-30,"NÍVEL "+P.nivel,"#f1c40f")}}
@@ -225,14 +247,21 @@ function subirNivel(){while(P.nivel<10&&P.xp>=XPN[P.nivel]){P.nivel++;const gg=M
 const livre=(x,y)=>{const r=9;return!(solido(Math.floor((x-r)/T),Math.floor((y-r)/T))||solido(Math.floor((x+r)/T),Math.floor((y-r)/T))||solido(Math.floor((x-r)/T),Math.floor((y+r)/T))||solido(Math.floor((x+r)/T),Math.floor((y+r)/T)))};
 function maisPerto(r){let b=null,bd=r*T,bi=-1;mons.forEach((m,i)=>{if(m.morto)return;const dd=Math.hypot(m.x-P.x,m.y-P.y);if(dd<bd){bd=dd;b=m;bi=i}});return b?{m:b,i:bi}:null}
 function enviarHit(i,dm,crit){if(papel==="cli")env({t:"hit",i,dm,crit});else aplicarHit(i,dm,crit,EU.id)}
-function atacar(alvo,esp){const c=CLASSES[P.cls],m=alvo.m,M=MON[m.id],dado=R(1,20),bonus=prof()+mod(P.a[c.mira]),tot=dado+bonus,crit=dado===20,ok=crit||(dado!==1&&tot>=M.ca);
+function atacar(alvo,esp){const c=CLASSES[P.cls],m=alvo.m,M=MON[m.id],vant=!!P.oculto||!m.aggro;let dado=R(1,20);if(vant)dado=Math.max(dado,R(1,20));const bonus=prof()+mod(P.a[c.mira]),tot=dado+bonus,crit=dado===20,ok=crit||(dado!==1&&tot>=M.ca);
+ if(P.oculto){P.oculto=0;flutuar(P.x,P.y-30,"revelado","#999")}
  if(!ok){flutuar(m.x,m.y-20,"Errou ("+tot+" vs CA "+M.ca+")","#aaa");log(`🎲 ${dado}+${bonus}=${tot} vs CA ${M.ca} — erro`,"#999");enviarHit(alvo.i,0,false);return}
- let dm=d(crit?2:1,c.dado)+(c.mira==="int"?0:mod(P.a[c.mira]));if(esp==="poder")dm+=d(1,c.dado);if(P.cls==="Ladino"){if(esp==="furtivo")dm+=d(3,6);else if(!m.aggro)dm+=d(1,6)}
+ let dm=d(crit?2:1,c.dado)+(c.mira==="int"?0:mod(P.a[c.mira]));if(esp==="poder")dm+=d(1,c.dado);if(P.cls==="Ladino"){const ali=[...outros.values()].some(o=>Math.hypot(o.x-m.x,o.y-m.y)<T*1.5);if((vant||ali)&&(P.furtCd||0)<=0){const sd=d(Math.ceil(P.nivel/2)*(crit?2:1),6);dm+=sd;P.furtCd=.8;flutuar(m.x,m.y-34,"🗡 Furtivo +"+sd,"#a29bfe")}}
  dm=Math.max(1,dm);flutuar(m.x,m.y-20,"-"+dm,crit?"#f1c40f":"#ff6b6b");log(`🎲 ${dado}+${bonus}=${tot} vs CA ${M.ca} — ${crit?"CRÍTICO! ":""}${dm} de dano`,crit?"#f1c40f":"#fff");enviarHit(alvo.i,dm,crit)}
 function aplicarHit(i,dm,crit,por){const m=mons[i];if(!m||m.morto)return;m.aggro=1;if(dm<=0)return;m.hp-=dm;if(por!==EU.id)flutuar(m.x,m.y-20,"-"+dm,crit?"#f1c40f":"#ff6b6b");env({t:"flo",x:m.x|0,y:m.y-20|0,txt:"-"+dm,cor:crit?"#f1c40f":"#ff6b6b",por});
- if(m.hp<=0){m.morto=performance.now()+30000;const M=MON[m.id],o=R(M.ouro[0],M.ouro[1]);if(mis&&!mis.gerando&&mis.alvo===m.id&&mis.n<mis.qtd){mis.n++}
-  const nm=outros.size+1,bonus=1+.1*(nm-1);env({t:"kill",i,xp:M.xp,ouro:o,por,bonus,nome:M.n});aoMatar(M,o,por===EU.id,bonus);if(mis&&mis.n>=mis.qtd&&!mis.gerando)concluirMissao()}}
+ if(m.hp<=0){m.morto=performance.now()+30000;const M=MON[m.id],o=R(M.ouro[0],M.ouro[1])*(m.boss?3:1);if(m.boss){const rg=regs.find(r=>r.k===m.boss-1);if(rg){rg.limpa=1;salvarMundo();env(pacoteMundo())}const msg=`🏆 O chefe de ${masmNome(m.boss-1)} caiu! Recompensa em dobro.`;log(msg,"#ffd166");env({t:"log",txt:msg,cor:"#ffd166"});if(por===EU.id){P.inv.grande=(P.inv.grande||0)+2;P.inv.energia=(P.inv.energia||0)+1;log("🎁 +2 Poções Maiores e +1 Poção de Energia","#f39c12")}}if(mis&&!mis.gerando&&mis.alvo===m.id&&mis.n<mis.qtd){mis.n++}
+  const nm=outros.size+1,bonus=1+.1*(nm-1);env({t:"kill",i,xp:M.xp,ouro:o,por,bonus,nome:M.n});aoMatar(M,o,por===EU.id,bonus*(m.boss?2:1));if(mis&&mis.n>=mis.qtd&&!mis.gerando)concluirMissao()}}
 function aoMatar(M,o,fui,bonus){const x=Math.round(M.xp*bonus);P.xp+=x;if(fui)P.ouro+=o;log(`☠ ${M.n} derrotado: +${x} XP${fui?`, +${o} 🪙`:""}${bonus>1?" (bônus de grupo)":""}`,"#7bed9f");subirNivel();salvar()}
+// Esconder-se (5e): Furtividade (Des + perícia, dobrada no Ladino) contra a Percepção passiva dos monstros por perto
+function esconder(){if(parado||P.pv<=0||P.oculto||(P.escCd||0)>0)return;P.escCd=3;
+ if(mons.some(m=>!m.morto&&m.aggro&&Math.hypot(m.x-P.x,m.y-P.y)<T*2)){log("Não dá para se esconder com um inimigo colado em você.","#e74c3c");return}
+ const dado=R(1,20),tot=dado+mod(P.a.des)+(P.cls==="Ladino"?prof()*2:0),visto=dado!==20&&mons.some(m=>!m.morto&&Math.hypot(m.x-P.x,m.y-P.y)<T*8&&tot<10+Math.floor(MON[m.id].atq/2));
+ log(`🎲 Furtividade: ${tot} vs Percepção passiva — ${visto?"visto":"escondido"}`,visto?"#999":"#9ad8ff");if(visto)return;
+ P.oculto=1;P.furtTotal=tot;mons.forEach(m=>{if(!m.morto&&Math.hypot(m.x-P.x,m.y-P.y)<T*12)m.aggro=0});flutuar(P.x,P.y-30,"🥷 escondido","#9ad8ff")}
 function usarQ(){if(parado||P.cdA>0||P.pv<=0)return;const c=CLASSES[P.cls],a=maisPerto(c.alc+.4);if(!a)return;P.cdA=.6;P.face=a.m.x>P.x?1:-1;if(c.proj)proj.push({x:P.x,y:P.y,m:a.m,t:0});atacar(a)}
 function usarF(){if(parado||P.cdF>0||P.pv<=0)return;const c=CLASSES[P.cls],f=c.f;if(f.slot&&P.slots<f.slot){log("Sem espaços de magia! Descanse na fogueira ou use a Poção de Energia (C).","#e74c3c");return}
  if(P.cls==="Clérigo"){P.slots--;P.cdF=f.cd;const h=d(1,8)+mod(P.a.sab);P.pv=Math.min(P.pvmax,P.pv+h);flutuar(P.x,P.y-20,"+"+h,"#2ecc71");log(`✨ Palavra de Cura: +${h} PV`,"#2ecc71");return}
@@ -246,7 +275,11 @@ function receberDano(dm,txt){if(dm<=0){flutuar(P.x,P.y-20,"Esquivou!","#74b9ff")
 function morrer(){const p=Math.floor(P.ouro*.1);P.ouro-=p;log(`☠ Você caiu! Perdeu ${p} 🪙 e acordou na fogueira.`,"#e74c3c");P.pv=Math.ceil(P.pvmax/2);P.x=VX*T+16;P.y=(VY+1)*T;salvar()}
 // ============ NPCs ============
 const NPCS=[{id:"mercador",x:VX+5.5,y:VY-1.2,cor:"#9b59b6",n:"Mercadora Lia",loja:1},{id:"sacerdote",x:VX,y:VY-5.2,cor:"#ecf0f1",n:"Sacerdotisa Ana"},{id:"guilda",x:VX,y:VY+4.2,cor:"#e67e22",n:"Capitã Vera (Guilda)"}];
-function falar(){if(parado)return;for(const n of NPCS){if(Math.hypot(n.x*T-P.x,n.y*T-P.y)>T*1.9)continue;abrirNpc(n);return}
+function masmUsar(){const tx=P.x/T,ty=P.y/T;let k=-1;for(const r of regs){const a=masmR(r.k);if(tx>=a.x&&tx<a.x+a.w&&ty>=a.y&&ty<a.y+a.h)k=r.k}
+ const pos=(p,dx,dy)=>{P.x=(p[0]+.5+dx)*T;P.y=(p[1]+.5+dy)*T;if(!livre(P.x,P.y)){P.x=(p[0]+.5)*T;P.y=(p[1]+.5)*T}};
+ if(k>=0){const s=masmSaida(k);if(Math.hypot((s[0]+.5)*T-P.x,(s[1]+.5)*T-P.y)<T*2.4){pos(masmEntrada(k),0,1);log(`🌅 Você saiu de ${masmNome(k)}.`,"#9ad8ff");return true}return false}
+ for(const r of regs){const e=masmEntrada(r.k);if(Math.hypot((e[0]+.5)*T-P.x,(e[1]+.5)*T-P.y)<T*2.4){pos(masmSaida(r.k),2,0);log(`🕯 Você entrou em ${masmNome(r.k)}. O chefe espera na última sala!${r.limpa?" (já derrotado)":""}`,"#c9a0ff");return true}}return false}
+function falar(){if(parado)return;if(masmUsar())return;for(const n of NPCS){if(Math.hypot(n.x*T-P.x,n.y*T-P.y)>T*1.9)continue;abrirNpc(n);return}
  if(Math.hypot(P.x-(VX+6)*T,P.y-(VY+4.7)*T)<T*2){P.pv=P.pvmax;P.slots=slotsMax();log("🏠 Você descansou em casa.","#7bed9f");if(!P.casa){P.casa=1;log("🏠 O conforto da casa dá +1 de CA!","#f1c40f")}salvar()}}
 function abrirNpc(n){let h=`<b>${n.n}</b><br>`,b="";
  if(n.id==="guilda"){if(!mis)h+="“Estamos sem missões agora…”",b=`<button onclick="pedirMissao()">Pedir missão</button>`;else if(mis.gerando)h+="“Só um instante, estou escolhendo o trabalho certo para o grupo…”";
@@ -277,18 +310,18 @@ function recebe(m){if(m.de===EU.id)return;
 function desenharMundoNovo(){}
 // ============ LOOP ============
 let tickRede=0,tickSnap=0;
-function atualizar(dt){if(parado||!mundoPronto)return;hora=(Date.now()/240000)%1;P.cdA=Math.max(0,P.cdA-dt);P.cdF=Math.max(0,P.cdF-dt);
+function atualizar(dt){if(parado||!mundoPronto)return;hora=(Date.now()/240000)%1;P.cdA=Math.max(0,P.cdA-dt);P.cdF=Math.max(0,P.cdF-dt);P.furtCd=Math.max(0,(P.furtCd||0)-dt);P.escCd=Math.max(0,(P.escCd||0)-dt);if(P.oculto)for(const m of mons)if(!m.morto&&Math.hypot(m.x-P.x,m.y-P.y)<T*1.5&&10+Math.floor(MON[m.id].atq/2)>=P.furtTotal){P.oculto=0;flutuar(m.x,m.y-24,"❗ notou você","#e74c3c");break}
  if(!dialogo&&P.pv>0){let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
   if(dx||dy){const l=Math.hypot(dx,dy),v=110*dt;dx=dx/l*v;dy=dy/l*v;if(livre(P.x+dx,P.y))P.x+=dx;if(livre(P.x,P.y+dy))P.y+=dy;if(dx)P.face=dx>0?1:-1}}
  if(seguro()&&P.pv<P.pvmax){nota+=dt;if(nota>.5){nota=0;P.pv=Math.min(P.pvmax,P.pv+1)}}
  if(Math.hypot(P.x-VX*T,P.y-VY*T)<T*2&&P.slots<slotsMax())P.slots=slotsMax();
  const now=performance.now();
- tickRede+=dt;if(tickRede>.1){tickRede=0;env({t:"p",id:EU.id,nome:P.nome,cls:P.cls,x:P.x|0,y:P.y|0,face:P.face,pv:P.pv,pvmax:P.pvmax,ca:caP(),nivel:P.nivel,s:seguro()?1:0})}
+ tickRede+=dt;if(tickRede>.1){tickRede=0;env({t:"p",id:EU.id,nome:P.nome,cls:P.cls,x:P.x|0,y:P.y|0,face:P.face,pv:P.pv,pvmax:P.pvmax,ca:caP(),nivel:P.nivel,s:(seguro()||P.oculto)?1:0})}
  for(const[id,o]of outros)if(now-o.ts>4000)outros.delete(id);
  if(papel==="cli"){for(const m of mons){m.x+=(m.tx-m.x)*Math.min(1,dt*12);m.y+=(m.ty-m.y)*Math.min(1,dt*12)}}
  else{ // anfitrião: simula os monstros para todos
-  const alvos=[{id:EU.id,x:P.x,y:P.y,pv:P.pv,ca:caP(),s:seguro()},...[...outros.values()].map(o=>({id:o.id,x:o.x,y:o.y,pv:o.pv,ca:o.ca||12,s:o.s}))].filter(a=>a.pv>0);
-  for(const m of mons){const M=MON[m.id];if(m.morto){if(now>m.morto){m.morto=0;m.hp=M.hp;m.x=m.hx;m.y=m.hy;m.aggro=0}continue}
+  const alvos=[{id:EU.id,x:P.x,y:P.y,pv:P.pv,ca:caP(),s:seguro()||!!P.oculto},...[...outros.values()].map(o=>({id:o.id,x:o.x,y:o.y,pv:o.pv,ca:o.ca||12,s:o.s}))].filter(a=>a.pv>0);
+  for(const m of mons){const M=MON[m.id];if(m.morto){if(now>m.morto&&!m.boss){m.morto=0;m.hp=M.hp;m.x=m.hx;m.y=m.hy;m.aggro=0}continue}
    m.cd=Math.max(0,m.cd-dt);let al=null,dd=1e9;for(const a of alvos){if(a.s)continue;const q=Math.hypot(a.x-m.x,a.y-m.y);if(q<dd){dd=q;al=a}}
    if(al&&(dd<T*5||m.aggro&&dd<T*10)){m.aggro=1;const sz=M.g||1,reach=T*(.9+(sz-1)*.5);
     if(dd>reach){const v=M.v*22*dt,nx=m.x+(al.x-m.x)/dd*v,ny=m.y+(al.y-m.y)/dd*v;if(!solido(Math.floor(nx/T),Math.floor(m.y/T)))m.x=nx;if(!solido(Math.floor(m.x/T),Math.floor(ny/T)))m.y=ny}
@@ -301,35 +334,36 @@ function atualizar(dt){if(parado||!mundoPronto)return;hora=(Date.now()/240000)%1
 function pessoa(x,y,cor,face,nome){x=Math.round(x);y=Math.round(y);g.fillStyle="#0005";g.fillRect(x-8,y+8,16,4);g.fillStyle=cor;g.fillRect(x-6,y-4,12,14);g.fillStyle="#f0c8a0";g.fillRect(x-5,y-12,10,8);g.fillStyle="#000";g.fillRect(x+(face>0?1:-4),y-9,2,2);if(nome){g.fillStyle="#fff";g.font="10px sans-serif";g.textAlign="center";g.fillText(nome,x,y-16)}}
 function desenhar(){const cx=clamp(P.x-W/2,0,MW*T-W),cy=clamp(P.y-H/2,0,MH*T-H);g.fillStyle="#000";g.fillRect(0,0,W,H);const x0=Math.floor(cx/T),y0=Math.floor(cy/T),tt=Math.floor(performance.now()/600);
  for(let y=y0;y<=y0+H/T+1&&y<MH;y++)for(let x=x0;x<=x0+W/T+1&&x<MW;x++){const px=x*T-cx,py=y*T-cy;if(!acessivel(x,y)){g.fillStyle="#0a0814";g.fillRect(px,py,T,T);if((x+y)%2===0){g.fillStyle="#120e22";g.fillRect(px+4,py+4,T-8,T-8)}continue}
-  const t=map[y][x],bm=biomaEm(x,y),pal=PAL[bm]||PAL.vale;g.fillStyle=t===1?pal[0]:pal[t];g.fillRect(px,py,T,T);
+  const t=map[y][x],bm=biomaEm(x,y),pal=PAL[bm]||PAL.vale;if(t>=7){g.fillStyle=t===7?((x+y)&1?"#4a4650":"#43404b"):"#15111c";g.fillRect(px,py,T,T);if(t===8){g.fillStyle="#241d2e";g.fillRect(px+2,py+2,T-4,T-10)}continue}g.fillStyle=t===1?pal[0]:pal[t];g.fillRect(px,py,T,T);
   if(t===0&&(x*7+y*13)%5===0){g.fillStyle=pal[1];g.fillRect(px+8,py+10,2,6)}
   if(t===1){if(bm==="deserto"){g.fillStyle="#3b7a32";g.fillRect(px+13,py+6,6,22);g.fillRect(px+7,py+12,6,4);g.fillRect(px+19,py+9,6,4)}else{g.fillStyle="#5b3a1e";g.fillRect(px+13,py+18,6,12);g.fillStyle=pal[1];g.fillRect(px+3,py+2,26,18);g.fillStyle=bm==="neve"?"#fff":"#3b7a32";g.fillRect(px+7,py+5,18,8)}}
   if(t===2&&(x+y+tt)%3===0){g.fillStyle=bm==="vulcao"?"#ffa04a":"#5a9bd5";g.fillRect(px+6,py+14,10,2)}
   if(t===6){g.fillStyle="#8b2e2e";g.fillRect(px,py,T,T);g.fillStyle="#5c1d1d";g.fillRect(px,py+T-4,T,4)}}
  casas.forEach(([x,y,w,h,n])=>{const px=x*T-cx,py=y*T-cy;g.fillStyle=n==="Templo"?"#d8d0c0":n==="Guilda"?"#8a5a1e":"#7a2525";g.fillRect(px,py,w*T,h*T);g.fillStyle="#2b1a10";g.fillRect(px+w*T/2-8,py+h*T-22,16,22);g.fillStyle="#fff";g.font="11px sans-serif";g.textAlign="center";g.fillText(n,px+w*T/2,py+12)});
  {const fx=VX*T-cx,fy=VY*T-cy;g.fillStyle="#5b3a1e";g.fillRect(fx-10,fy+4,20,6);const f=Math.sin(performance.now()/90)*2;g.fillStyle="#e67e22";g.fillRect(fx-7,fy-8+f,14,14);g.fillStyle="#f1c40f";g.fillRect(fx-3,fy-4+f,6,8)}
+ for(const r of regs){for(const lado of[0,1]){const p=lado?masmSaida(r.k):masmEntrada(r.k),px=(p[0]+.5)*T-cx,py=(p[1]+.5)*T-cy;if(px<-40||px>W+40||py<-40||py>H+40)continue;const cor=lado?"#5cc8ff":"#a35cff",pu=1+Math.sin(performance.now()/300)*.12;g.strokeStyle=cor;g.lineWidth=4;g.beginPath();g.ellipse(px,py,11*pu,15*pu,0,0,6.283);g.stroke();g.fillStyle=cor+"55";g.fill();g.fillStyle="#fff";g.font="10px sans-serif";g.textAlign="center";g.fillText(lado?"Saída (E)":masmNome(r.k)+" (E)",px,py-22)}}
  for(const n of NPCS){const px=n.x*T-cx,py=n.y*T-cy;pessoa(px,py,n.cor,1,"");if(n.id==="guilda"&&mis&&!mis.gerando&&mis.n<mis.qtd){g.fillStyle="#f1c40f";g.font="bold 18px sans-serif";g.textAlign="center";g.fillText(mis.n===0?"!":"…",px,py-18)}}
- mons.forEach(m=>{if(m.morto)return;const M=MON[m.id],px=m.x-cx,py=m.y-cy;if(px<-40||px>W+40||py<-40||py>H+40)return;const s=M.g||1;
+ mons.forEach(m=>{if(m.morto)return;const M=MON[m.id],px=m.x-cx,py=m.y-cy;if(px<-40||px>W+40||py<-40||py>H+40)return;const s=(M.g||1)*(m.boss?1.5:1);
   g.fillStyle="#0005";g.fillRect(px-9*s,py+7*s,18*s,4);g.fillStyle=M.cor;g.fillRect(px-8*s,py-7*s,16*s,15*s);g.fillStyle="#fff";g.fillRect(px-5*s,py-4*s,3*s,3*s);g.fillRect(px+2*s,py-4*s,3*s,3*s);g.fillStyle="#000";g.fillRect(px-4*s,py-3*s,1.5*s,1.5*s);g.fillRect(px+3*s,py-3*s,1.5*s,1.5*s);
-  g.fillStyle="#400";g.fillRect(px-10*s,py-12*s,20*s,3);g.fillStyle="#e74c3c";g.fillRect(px-10*s,py-12*s,20*s*Math.max(0,m.hp)/M.hp,3);if(m.missao||(mis&&mis.alvo===m.id&&!mis.gerando)){g.fillStyle="#f1c40f";g.fillRect(px-2,py-18*s,4,4)}});
+  g.fillStyle="#400";g.fillRect(px-10*s,py-12*s,20*s,3);g.fillStyle="#e74c3c";g.fillRect(px-10*s,py-12*s,20*s*Math.max(0,m.hp)/(m.hpm||M.hp),3);if(m.missao||(mis&&mis.alvo===m.id&&!mis.gerando)){g.fillStyle="#f1c40f";g.fillRect(px-2,py-18*s,4,4)}});
  for(const o of outros.values())pessoa(o.x-cx,o.y-cy,CLASSES[o.cls]?.cor||"#ccc",o.face,`${o.nome} (${o.nivel})`);
- pessoa(P.x-cx,P.y-cy,CLASSES[P.cls].cor,P.face,P.nome||"Você");
+ if(P.oculto)g.globalAlpha=.4;pessoa(P.x-cx,P.y-cy,CLASSES[P.cls].cor,P.face,P.nome||"Você");g.globalAlpha=1;
  for(const p of proj){const k=p.t/.25,px=(p.x+(p.m.x-p.x)*k)-cx,py=(p.y+(p.m.y-p.y)*k)-cy;g.fillStyle=p.fogo?"#e67e22":"#f39c12";g.fillRect(px-4,py-4,8,8);g.fillStyle="#fff";g.fillRect(px-1,py-1,2,2)}
  for(const f of flo){g.fillStyle=f.c;g.font="bold 12px sans-serif";g.textAlign="center";g.fillText(f.t,f.x-cx,f.y-cy)}
  const esc2=Math.max(0,Math.sin((hora-.25)*Math.PI*2+Math.PI))*.55;if(esc2>.02){g.fillStyle=`rgba(5,5,30,${esc2})`;g.fillRect(0,0,W,H);const gr=g.createRadialGradient(VX*T-cx,VY*T-cy,4,VX*T-cx,VY*T-cy,150*Math.min(1,esc2*2.2));gr.addColorStop(0,"rgba(255,170,60,.45)");gr.addColorStop(1,"rgba(255,170,60,0)");g.fillStyle=gr;g.fillRect(0,0,W,H)}
  // mapa
- const ms=mapaGrande?5:1.4,ox=mapaGrande?(W-MW*ms)/2:W-MW*ms-8,oy=mapaGrande?(H-MH*ms)/2+8:H-MH*ms-8;if(mapaGrande){g.fillStyle="#000d";g.fillRect(0,0,W,H)}g.globalAlpha=mapaGrande?1:.85;
- for(let y=0;y<MH;y+=1)for(let x=0;x<MW;x+=1){if(!acessivel(x,y)){if(mapaGrande){g.fillStyle="#0a0814";g.fillRect(ox+x*ms,oy+y*ms,ms,ms)}continue}const t=map[y][x],pal=PAL[biomaEm(x,y)]||PAL.vale;g.fillStyle=t===1?pal[1]:pal[t];g.fillRect(ox+x*ms,oy+y*ms,Math.ceil(ms),Math.ceil(ms))}
+ const ms=mapaGrande?Math.min(5,(H-30)/MH):1.4,ox=mapaGrande?(W-MW*ms)/2:W-MW*ms-8,oy=mapaGrande?(H-MH*ms)/2+8:H-MH*ms-8;if(mapaGrande){g.fillStyle="#000d";g.fillRect(0,0,W,H)}g.globalAlpha=mapaGrande?1:.85;
+ for(let y=0;y<MH;y+=1)for(let x=0;x<MW;x+=1){if(!acessivel(x,y)){if(mapaGrande){g.fillStyle="#0a0814";g.fillRect(ox+x*ms,oy+y*ms,ms,ms)}continue}const t=map[y][x],pal=PAL[biomaEm(x,y)]||PAL.vale;g.fillStyle=t>=7?(t===7?"#6b6572":"#15111c"):t===1?pal[1]:pal[t];g.fillRect(ox+x*ms,oy+y*ms,Math.ceil(ms),Math.ceil(ms))}
  g.fillStyle="#fff";g.fillRect(ox+P.x/T*ms-2,oy+P.y/T*ms-2,5,5);g.fillStyle="#74b9ff";for(const o of outros.values())g.fillRect(ox+o.x/T*ms-2,oy+o.y/T*ms-2,4,4);g.fillStyle="#f1c40f";g.fillRect(ox+VX*ms-2,oy+VY*ms-2,5,5);
  if(mis&&!mis.gerando){const r=regs.find(r=>r.nome===mis.regiao),[dx,dy]=r?SLOTS[r.k]:[0,-20];g.fillStyle="#f1c40f";g.font="bold "+(mapaGrande?16:11)+"px sans-serif";g.textAlign="center";g.fillText("?",ox+(VX+dx)*ms,oy+(VY+dy)*ms+4)}
  if(mapaGrande){g.fillStyle="#fff";g.font="12px sans-serif";g.textAlign="center";regs.forEach(r=>{const[dx,dy]=SLOTS[r.k];g.fillText(r.nome,ox+(VX+dx)*ms,oy+(VY+dy)*ms-8)});g.fillText("Vila",ox+VX*ms,oy+VY*ms-8);g.fillText("Mapa · branco = você · azul = aliados · ? = missão · M fecha",W/2,16)}
  g.globalAlpha=1;
  const c=CLASSES[P.cls],hp=P.pv/P.pvmax,xi=XPN[P.nivel-1],xpp=P.nivel>=10?1:(P.xp-xi)/(XPN[P.nivel]-xi),rg=regiaoEm(P.x/T,P.y/T);
- $("hud").innerHTML=`<b>${esc(P.nome||"")} · ${P.cls} nv ${P.nivel}</b> · CA ${caP()} · 🪙 ${P.ouro}<div class="bar"><i style="width:${hp*100}%;background:#e74c3c"></i><span>PV ${P.pv}/${P.pvmax}</span></div><div class="bar"><i style="width:${xpp*100}%;background:#9b59b6"></i><span>XP ${P.xp}</span></div>${c.f.slot?`<div>✨ Espaços: ${P.slots}/${slotsMax()}</div>`:""}<div>Q ${c.arma.split(" ").slice(0,2).join(" ")} · F ${c.f.nome}${P.cdF>0?" ("+P.cdF.toFixed(1)+"s)":""}</div><div>Z 🧪${P.inv.pocao} · X 🧪+${P.inv.grande} · C ⚡${P.inv.energia}</div><div>📍 ${rg?esc(rg.nome):"Vale Inicial"}${papel!=="solo"?` · 👥 ${outros.size+1}`:""}${papel!=="solo"&&Rede.estado.codigo?` · sala ${Rede.estado.codigo}`:""}</div>${seguro()?"<div style='color:#7bed9f'>⛺ Local seguro</div>":""}`;
+ $("hud").innerHTML=`<b>${esc(P.nome||"")} · ${P.cls} nv ${P.nivel}</b> · CA ${caP()} · 🪙 ${P.ouro}<div class="bar"><i style="width:${hp*100}%;background:#e74c3c"></i><span>PV ${P.pv}/${P.pvmax}</span></div><div class="bar"><i style="width:${xpp*100}%;background:#9b59b6"></i><span>XP ${P.xp}</span></div>${c.f.slot?`<div>✨ Espaços: ${P.slots}/${slotsMax()}</div>`:""}<div>Q ${c.arma.split(" ").slice(0,2).join(" ")} · F ${c.f.nome}${P.cdF>0?" ("+P.cdF.toFixed(1)+"s)":""}</div><div>Z 🧪${P.inv.pocao} · X 🧪+${P.inv.grande} · C ⚡${P.inv.energia} · H 🥷${P.oculto?" escondido":""}</div><div>📍 ${rg?esc(rg.nome):"Vale Inicial"}${papel!=="solo"?` · 👥 ${outros.size+1}`:""}${papel!=="solo"&&Rede.estado.codigo?` · sala ${Rede.estado.codigo}`:""}</div>${seguro()?"<div style='color:#7bed9f'>⛺ Local seguro</div>":""}`;
  $("quest").innerHTML=mis?(mis.gerando?"📜 A Guilda prepara uma missão…":`<b>📜 ${esc(mis.titulo)}</b><br>${MON[mis.alvo].n}: ${mis.n}/${mis.qtd}<br><small>Onde: ${esc(mis.regiao)} · ${mis.xp} XP${outros.size?" (+10% por aliado)":""}</small>`):"📜 Fale com a Capitã Vera na Guilda (porta de baixo da vila).";
  const now=performance.now();$("log").innerHTML=regsLog.filter(r=>now-r.ts<10000).map(r=>`<div style="color:${r.c}">${esc(r.t)}</div>`).join("");if(P.pv<=0){g.fillStyle="#400a";g.fillRect(0,0,W,H)}}
 let ult=performance.now();function loop(t){const dt=Math.min(.05,(t-ult)/1000);ult=t;if(P&&mundoPronto){atualizar(dt);desenhar()}requestAnimationFrame(loop)}
-addEventListener("keydown",e=>{const k=e.key.toLowerCase();keys[k]=1;if(!P||parado)return;if(k==="q")usarQ();else if(k==="f")usarF();else if(k.length===1&&"zxc".includes(k))pocao(k);else if(k==="e")falar();else if(k==="m")mapaGrande=!mapaGrande;if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k))e.preventDefault()});
+addEventListener("keydown",e=>{const k=e.key.toLowerCase();keys[k]=1;if(!P||parado)return;if(k==="q")usarQ();else if(k==="f")usarF();else if(k.length===1&&"zxc".includes(k))pocao(k);else if(k==="e")falar();else if(k==="h")esconder();else if(k==="m")mapaGrande=!mapaGrande;if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k))e.preventDefault()});
 addEventListener("keyup",e=>{keys[e.key.toLowerCase()]=0});addEventListener("blur",()=>{for(const k in keys)keys[k]=0});
 addEventListener("pagehide",()=>{try{salvar();salvarMundo();env({t:"saiu",id:EU.id});Rede.sair()}catch(e){}});
 
@@ -340,7 +374,7 @@ function montarMundoHost(continuar){const sv=continuar?lerMundoSalvo():null;
  if(sv){seed=sv.seed;regs=sv.regs||[];feitas=sv.feitas||0;mis=sv.mis&&!sv.mis.gerando?sv.mis:null;gerarMapa(seed);povoarInicial();regs.forEach(povoarRegiao);if(mis&&mis.n<mis.qtd)spawnMissao(mis.alvo,regs.find(r=>r.nome===mis.regiao),mis.qtd-mis.n)}
  else{seed=Math.floor(Math.random()*1e9);regs=[];feitas=0;mis=null;gerarMapa(seed);povoarInicial()}
  mundoPronto=true}
-async function iniciar(modo,cls,nome,codigo,continuar){const sv=continuar?(()=>{try{return JSON.parse(localStorage.getItem("px-save")||"null")}catch(e){return null}})():null;P=sv||criarP(cls,nome);if(nome)P.nome=nome;
+async function iniciar(modo,cls,nome,codigo,continuar){const sv=continuar?(()=>{try{return JSON.parse(localStorage.getItem("px-save")||"null")}catch(e){return null}})():null;P=sv||criarP(cls,nome);P.oculto=0;if(nome)P.nome=nome;
  const st=t=>{$("tela").innerHTML=`<h1>⚔ Reinos de Pixel</h1><p>${t}</p>`};
  try{
   if(modo==="solo"){papel="solo";montarMundoHost(continuar);entrarNoMundo();if(!mis)gerarMissao()}
