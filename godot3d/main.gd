@@ -580,6 +580,9 @@ func _gerar_mapa() -> void:
 		for j in int(c[3]):
 			for i in int(c[2]):
 				mapa[int(c[1]) + j][int(c[0]) + i] = 6
+	masm_salas = {}
+	for r in regs:
+		_carvar_masm(int(r["k"]))
 
 func _rua(a: Vector2, b: Vector2) -> void:
 	var passos := int(ceil(a.distance_to(b)))
@@ -599,6 +602,162 @@ func acessivel(x: int, y: int) -> bool:
 		var c: Vector2 = Vector2(VX, VY) + Data.SLOTS[int(r["k"])]
 		if Vector2(x - c.x, y - c.y).length() < Data.R_REG:
 			return true
+		if masm_rect(int(r["k"])).has_point(Vector2i(x, y)):
+			return true
+	return false
+
+# ===================== MASMORRAS (covis) =====================
+var masm_salas := {}
+
+func _reg_k(k: int) -> Dictionary:
+	for r in regs:
+		if int(r["k"]) == k:
+			return r
+	return {}
+
+func masm_rect(k: int) -> Rect2i:
+	return Rect2i(Data.DUNG[k], Vector2i(Data.DUNG_TAM, Data.DUNG_TAM))
+
+# vaga da masmorra que contém o tile (ou -1)
+func masm_de(x: int, y: int) -> int:
+	for r in regs:
+		if masm_rect(int(r["k"])).has_point(Vector2i(x, y)):
+			return int(r["k"])
+	return -1
+
+func _piso(s: Rect2i) -> void:
+	for y in range(s.position.y, s.end.y):
+		for x in range(s.position.x, s.end.x):
+			if x > 0 and y > 0 and x < MW - 1 and y < MH - 1:
+				mapa[y][x] = 7
+
+# gera (sempre igual para a mesma semente) as salas e corredores da masmorra da vaga k
+func _carvar_masm(k: int) -> void:
+	var r := _reg_k(k)
+	if r.is_empty():
+		return
+	var rc := masm_rect(k)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = wseed * 31 + k * 977 + int(r.get("g", 0)) * 13
+	for y in range(rc.position.y, rc.end.y):
+		for x in range(rc.position.x, rc.end.x):
+			mapa[y][x] = 8
+	var salas: Array = []
+	var tent := 0
+	while salas.size() < 7 and tent < 300:
+		tent += 1
+		var w := rng.randi_range(6, 10)
+		var h := rng.randi_range(6, 10)
+		var s := Rect2i(rc.position + Vector2i(rng.randi_range(2, rc.size.x - w - 2), rng.randi_range(2, rc.size.y - h - 2)), Vector2i(w, h))
+		var ok := true
+		for o in salas:
+			if s.grow(2).intersects(o):
+				ok = false
+		if ok:
+			salas.append(s)
+	for s in salas:
+		_piso(s)
+	for i in range(1, salas.size()):
+		var a: Vector2i = salas[i - 1].get_center()
+		var b: Vector2i = salas[i].get_center()
+		for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
+			_piso(Rect2i(x, a.y, 1, 2))
+		for y in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
+			_piso(Rect2i(b.x, y, 2, 1))
+	masm_salas[k] = salas
+
+func masm_saida(k: int) -> Vector2i:
+	var s: Array = masm_salas.get(k, [])
+	return (s[0] as Rect2i).get_center() if not s.is_empty() else masm_rect(k).get_center()
+
+# onde fica a entrada no mundo aberto (perto do centro da terra)
+func masm_entrada(k: int) -> Vector2i:
+	var c := Vector2i(Vector2(VX, VY) + Data.SLOTS[k])
+	for d in range(0, 14):
+		for dy in range(-d, d + 1):
+			for dx in range(-d, d + 1):
+				if maxi(absi(dx), absi(dy)) != d:
+					continue
+				var tx := c.x + dx
+				var ty := c.y + dy
+				if tx < 2 or ty < 2 or tx >= MW - 2 or ty >= MH - 2:
+					continue
+				var t: int = mapa[ty][tx]
+				if (t == 0 or t == 3) and not solido(tx, ty):
+					return Vector2i(tx, ty)
+	return c
+
+func masm_nome(k: int) -> String:
+	var r := _reg_k(k)
+	return String(Data.DUNG_NOME.get(String(r.get("bioma", "")), "Masmorra"))
+
+func _povoar_masm(k: int) -> void:
+	var r := _reg_k(k)
+	var salas: Array = masm_salas.get(k, [])
+	if r.is_empty() or salas.size() < 3:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = wseed + k * 131 + int(r.get("g", 0))
+	var pool: Array = Data.POOL[r["bioma"]].duplicate()
+	pool.append("esqueleto")
+	pool.append("zumbi")
+	var chefe := ""
+	var xmax := -1
+	for id in Data.POOL[r["bioma"]]:
+		if int(Data.MON[id]["xp"]) > xmax:
+			xmax = int(Data.MON[id]["xp"])
+			chefe = id
+	for i in range(1, salas.size()):
+		var s: Rect2i = salas[i]
+		if i == salas.size() - 1:
+			if not bool(r.get("limpa", false)):
+				var mb := _novo_mon(chefe, Vector2(s.get_center()))
+				mb["boss"] = k
+				mb["hp"] = int(mb["hp"]) * 3
+				mons.append(mb)
+			continue
+		for q in rng.randi_range(2, 4):
+			var p := Vector2(rng.randi_range(s.position.x + 1, s.end.x - 2), rng.randi_range(s.position.y + 1, s.end.y - 2))
+			if not solido(int(p.x), int(p.y)):
+				mons.append(_novo_mon(pool[rng.randi() % pool.size()], p))
+
+func _boss_morto(m: Dictionary) -> void:
+	var k := int(m["boss"])
+	var M: Dictionary = Data.MON[m["id"]]
+	var r := _reg_k(k)
+	if not r.is_empty():
+		r["limpa"] = true
+	P["xp"] += int(M["xp"]) * 2
+	_log("🏆 O chefe de %s caiu! Recompensa em dobro." % masm_nome(k), "#ffd166")
+	_drop_arma(M, 3 if randf() < 0.7 else 4)
+	_drop_arma(M, 2)
+	_subir_nivel()
+	_salvar()
+
+# E perto do portal: entra na masmorra ou volta ao mundo
+func _masm_usar() -> bool:
+	var pp := Vector2(P["x"], P["y"])
+	var k := masm_de(int(pp.x / T), int(pp.y / T))
+	if k >= 0:
+		var sp := Vector2(masm_saida(k)) + Vector2(0.5, 0.5)
+		if pp.distance_to(sp * T) < T * 2.4:
+			var e := Vector2(masm_entrada(k)) + Vector2(0.5, 1.5)
+			P["x"] = e.x * T
+			P["y"] = e.y * T
+			alvo_sel = null
+			_log("🌅 Você saiu de %s." % masm_nome(k), "#9ad8ff")
+			return true
+		return false
+	for r in regs:
+		var k2 := int(r["k"])
+		var e2 := Vector2(masm_entrada(k2)) + Vector2(0.5, 0.5)
+		if pp.distance_to(e2 * T) < T * 2.4:
+			var sa := Vector2(masm_saida(k2)) + Vector2(2.5, 0.5)
+			P["x"] = sa.x * T
+			P["y"] = sa.y * T
+			alvo_sel = null
+			_log("🕯 Você entrou em %s. O chefe espera na última sala!%s" % [masm_nome(k2), " (já derrotado)" if bool(r.get("limpa", false)) else ""], "#c9a0ff")
+			return true
 	return false
 
 func regiao_em(x: float, y: float) -> Dictionary:
@@ -616,7 +775,7 @@ func solido(tx: int, ty: int) -> bool:
 	if tx < 0 or ty < 0 or tx >= MW or ty >= MH:
 		return true
 	var t: int = mapa[ty][tx]
-	return t == 1 or t == 2 or t == 6 or not acessivel(tx, ty)
+	return t == 1 or t == 2 or t == 6 or t == 8 or not acessivel(tx, ty)
 
 func _ponto_livre(cx: float, cy: float, r: float, dmin := 27.0, sep := 0.0):
 	for i in 500:
@@ -691,6 +850,7 @@ func _povoar_regiao(reg: Dictionary) -> void:
 		var p = _ponto_livre(c.x, c.y, Data.R_REG - 3, 27.0, Data.SEP_MON)
 		if p != null:
 			mons.append(_novo_mon(pool.pick_random(), p))
+	_povoar_masm(int(reg["k"]))
 
 func _spawn_missao(m: Dictionary) -> void:
 	# só missões de caçada já aceitas têm monstros próprios (as do tutorial pedem coleta/criação)
@@ -719,6 +879,8 @@ func _limpar_regiao(k: int) -> void:
 	var raio := Data.R_REG * T
 	mons = mons.filter(func(o): return Vector2(o["x"], o["y"]).distance_to(c) > raio or o.get("missao", false))
 	nos = nos.filter(func(o): return Vector2(o["x"], o["y"]).distance_to(c) > raio)
+	var mr := masm_rect(k)
+	mons = mons.filter(func(o): return not mr.has_point(Vector2i(int(o["x"] / T), int(o["y"] / T))))
 	alvo_sel = null
 
 func _slot_livre() -> int:
@@ -841,8 +1003,9 @@ func _concluir_missao() -> void:
 			k = int(velha["k"])
 			_limpar_regiao(k)
 			_log("🗺 %s ficou para trás, engolida pela névoa." % velha["nome"], "#999999")
-		var reg := {"k": k, "nome": m["nova"]["nome"], "bioma": m["nova"]["bioma"], "desc": m["nova"]["desc"]}
+		var reg := {"k": k, "nome": m["nova"]["nome"], "bioma": m["nova"]["bioma"], "desc": m["nova"]["desc"], "g": feitas}
 		regs.append(reg)
+		_carvar_masm(k)
 		regs_v += 1
 		_povoar_regiao(reg)
 		_povoar_recursos_reg(reg)
@@ -1067,6 +1230,8 @@ func _recompensa_morte(m: Dictionary) -> void:
 		if P["cls"] == "Bruxo":
 			P["slots"] = mini(_slots_max(), int(P["slots"]) + 1)   # colhe a alma do inimigo
 		_subir_nivel()
+		if int(m.get("boss", -1)) >= 0:
+			_boss_morto(m)
 
 # Raridade: quanto mais forte o monstro, maior a chance de peças raras (skills únicas).
 func _drop_equip(M: Dictionary) -> void:
@@ -2578,6 +2743,8 @@ func _falar() -> void:
 			dlg = n["id"]
 			_texto_dialogo()
 			return
+	if _masm_usar():
+		return
 	if bau_perto():
 		_abrir_bau()
 		return
@@ -2963,7 +3130,7 @@ func _process(dt: float) -> void:
 	for m in (mons if rede.modo != "cliente" else []):
 		var M: Dictionary = Data.MON[m["id"]]
 		if m["morto"] != 0:
-			if agora > m["morto"]:
+			if agora > m["morto"] and not m.has("boss"):
 				m["morto"] = 0
 				m["hp"] = M["hp"]
 				m["x"] = m["hx"]

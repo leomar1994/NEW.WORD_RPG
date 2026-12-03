@@ -798,7 +798,7 @@ func _montar_mapa() -> void:
 				var t: int = mapa[y][x]
 				var bm: String = jogo.bioma_em(x, y)
 				var pal: Array = Data.PAL[bm]
-				c = Color(pal[0] if t == 1 else pal[t])
+				c = Color(pal[0] if t == 1 else pal[mini(t, 6)])
 				# visual sombrio (estilo Diablo): cores sujas e escuras, manchas grandes de variação
 				var mancha: float = ruido_mapa.get_noise_2d(float(x) * 2.0, float(y) * 2.0)
 				c = c.darkened(0.38 + float(h) / 255.0 * 0.18 - mancha * 0.25)
@@ -815,6 +815,10 @@ func _montar_mapa() -> void:
 					topo = 0.02
 				else:
 					topo = float(h % 7) * 0.006
+				if t >= 7:
+					# masmorra: piso de pedra escura (7) e paredes baixas (8)
+					c = (Color(0.3, 0.27, 0.3) if t == 7 else Color(0.11, 0.09, 0.13)).darkened(float(h % 40) / 255.0 - mancha * 0.15)
+					topo = 0.0 if t == 7 else 1.3
 				if t == 0 and h % 3 != 0 and Vector2(x - Data.VX, y - Data.VY).length() > 19.0:
 					for q in 2:
 						var hq: int = (h * (q + 3)) & 255
@@ -883,6 +887,40 @@ func _montar_mapa() -> void:
 	raiz_mapa.add_child(_mm_chunks(tronco, tf_t, cr_t, true))
 	raiz_mapa.add_child(_mm_chunks(cp, tf_c, cr_c, true))
 	_montar_casas()
+	_montar_portais()
+
+# portais das masmorras: roxo no mundo (entrada) e azul dentro (saída)
+func _montar_portais() -> void:
+	for r in jogo.regs:
+		var k := int(r["k"])
+		for lado in 2:
+			var tl: Vector2i = jogo.masm_entrada(k) if lado == 0 else jogo.masm_saida(k)
+			var no := Node3D.new()
+			no.position = Vector3(tl.x + 0.5, 0.0, tl.y + 0.5)
+			var an := MeshInstance3D.new()
+			var tor := TorusMesh.new()
+			tor.inner_radius = 0.55
+			tor.outer_radius = 0.85
+			an.mesh = tor
+			an.rotation.x = PI / 2.0
+			an.position.y = 1.0
+			var cor := Color("#a35cff") if lado == 0 else Color("#5cc8ff")
+			var mt := StandardMaterial3D.new()
+			mt.albedo_color = cor
+			mt.emission_enabled = true
+			mt.emission = cor
+			mt.emission_energy_multiplier = 2.0
+			an.material_override = mt
+			no.add_child(an)
+			var luz := OmniLight3D.new()
+			luz.light_color = cor
+			luz.omni_range = 4.0
+			luz.position.y = 1.0
+			no.add_child(luz)
+			var et := _etiqueta(("%s — E: entrar" if lado == 0 else "Saída — E") % jogo.masm_nome(k), 36, cor)
+			et.position.y = 2.2
+			no.add_child(et)
+			raiz_mapa.add_child(no)
 
 func _peca_vila(nome: String) -> Node3D:
 	var cam := "res://modelos/vila/%s.gltf" % nome

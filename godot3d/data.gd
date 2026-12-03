@@ -10,6 +10,10 @@ const R_INI := 90.0
 const R_REG := 40.0
 const SLOTS := [Vector2(0,-100), Vector2(100,0), Vector2(0,100), Vector2(-100,0), Vector2(70,-70), Vector2(70,70), Vector2(-70,70), Vector2(-70,-70)]
 const MAPA_V := 2            # muda quando o tamanho do mapa muda (saves antigos voltam para a vila)
+# Masmorras: uma por vaga de terra (k), esculpida num canto livre do mapa (blocos 36x36)
+const DUNG := [Vector2i(224, 3), Vector2i(281, 281), Vector2i(60, 281), Vector2i(3, 3), Vector2i(281, 3), Vector2i(3, 281), Vector2i(60, 3), Vector2i(224, 281)]
+const DUNG_TAM := 36
+const DUNG_NOME := {"deserto": "Cripta do Faraó", "neve": "Caverna Gélida", "pantano": "Covil do Brejo", "sombria": "Antro Sombrio", "ruinas": "Catacumbas Antigas", "vulcao": "Forja Infernal"}
 const SEP_MON := 12.0        # distância mínima (tiles) entre monstros ao nascer
 
 const CLASSES := {

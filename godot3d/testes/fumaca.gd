@@ -107,6 +107,30 @@ func _rodar() -> void:
 		jogo.call("_concluir_missao")
 		await _quadros(3)
 	print("[fumaca] regiões: ", (jogo.get("regs") as Array).size(), " oculto=", jogo.get("P").get("oculto"))
+	# masmorras: entrar, matar o chefe, sair
+	var Pm: Dictionary = jogo.get("P")
+	for r in (jogo.get("regs") as Array):
+		var k: int = int(r["k"])
+		var en: Vector2i = jogo.call("masm_entrada", k)
+		Pm["x"] = (float(en.x) + 0.5) * 32.0
+		Pm["y"] = (float(en.y) + 0.5) * 32.0
+		var ok_e: bool = jogo.call("_masm_usar")
+		var dentro: int = jogo.call("masm_de", int(Pm["x"] / 32.0), int(Pm["y"] / 32.0))
+		var nm := 0
+		var chefe = null
+		for mo in (jogo.get("mons") as Array):
+			if jogo.call("masm_rect", k).has_point(Vector2i(int(mo["x"] / 32.0), int(mo["y"] / 32.0))):
+				nm += 1
+				if mo.has("boss"):
+					chefe = mo
+		print("[fumaca] masmorra ", k, " ", jogo.call("masm_nome", k), " entrou=", ok_e, " dentro=", dentro, " salas=", (jogo.get("masm_salas")[k] as Array).size(), " monstros=", nm, " chefe=", chefe != null)
+		if chefe != null:
+			jogo.call("_ferir", chefe, 99999)
+		await _quadros(5)
+		var sd: Vector2i = jogo.call("masm_saida", k)
+		Pm["x"] = (float(sd.x) + 0.5) * 32.0
+		Pm["y"] = (float(sd.y) + 0.5) * 32.0
+		print("[fumaca]   saiu=", jogo.call("_masm_usar"), " limpa=", r.get("limpa", false))
 	# salvar e carregar
 	jogo.set("arq_save", "user://fumaca_teste.dat")
 	await jogo.call("_salvar", false)

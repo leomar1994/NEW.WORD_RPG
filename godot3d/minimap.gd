@@ -23,6 +23,9 @@ func _textura() -> void:
 			if not jogo.acessivel(x, y):
 				continue
 			var t: int = jogo.mapa[y][x]
+			if t >= 7:
+				img.set_pixel(x, y, Color(0.42, 0.38, 0.45) if t == 7 else Color(0.1, 0.08, 0.12))
+				continue
 			var pal: Array = Data.PAL[jogo.bioma_em(x, y)]
 			img.set_pixel(x, y, Color(pal[1] if t == 1 else pal[t]))
 	tex = ImageTexture.create_from_image(img)
@@ -49,5 +52,7 @@ func _draw() -> void:
 		var f := ThemeDB.fallback_font
 		draw_string(f, Vector2(0, 20), "Mapa · branco = você · amarelo = vila · M fecha", HORIZONTAL_ALIGNMENT_CENTER, tam.x, 14, Color.WHITE)
 		for r in jogo.regs:
+			var en: Vector2i = jogo.masm_entrada(int(r["k"]))
+			draw_rect(Rect2(ox + en.x * ms - 3, oy + en.y * ms - 3, 7, 7), Color("#a35cff"))
 			var c: Vector2 = Vector2(Data.VX, Data.VY) + Data.SLOTS[int(r["k"])]
 			draw_string(f, Vector2(ox + c.x * ms - 60, oy + c.y * ms - 8), r["nome"], HORIZONTAL_ALIGNMENT_CENTER, 120, 12, Color.WHITE)
